@@ -24,9 +24,34 @@ namespace MedalloCity.Player
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
 
+        [Tooltip("Nombre exacto del estado de salto en el Animator Controller (el cuadro que se llama Jumping).")]
+        [SerializeField] private string jumpStateName = "Jumping";
+
         private CharacterController controller;
         private PlayerController playerController;
         private Animator animator;
+
+        /// <summary>
+        /// Verdadero mientras el Animator está en el estado de salto, o entrando o saliendo de él.
+        /// Sirve para no aceptar otro salto hasta que la animación anterior terminó de verdad.
+        /// </summary>
+        public bool JumpAnimationBusy
+        {
+            get
+            {
+                if (animator == null)
+                {
+                    return false;
+                }
+
+                if (animator.GetCurrentAnimatorStateInfo(0).IsName(jumpStateName))
+                {
+                    return true;
+                }
+
+                return animator.IsInTransition(0) && animator.GetNextAnimatorStateInfo(0).IsName(jumpStateName);
+            }
+        }
 
         private void Awake()
         {
