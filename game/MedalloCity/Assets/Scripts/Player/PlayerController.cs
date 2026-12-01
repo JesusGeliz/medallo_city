@@ -56,7 +56,7 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float runSpeed = 6.5f;
         [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca. También se usa para frenar.")]
         [SerializeField, Min(0f)] private float acceleration = 40f;
-        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco.")]
+        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180.")]
         [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
         [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
@@ -80,7 +80,7 @@ namespace MedalloCity.Player
         [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
         [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro (m/s por segundo).")]
         [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
-        [Tooltip("Parte de la animación del giro (0 a 1) en la que el cuerpo vuelve a arrancar hacia el otro lado.")]
+        [Tooltip("Parte de la animación del giro (0 a 1) en la que el cuerpo vuelve a arrancar hacia el otro lado, a paso de caminar. Después acelera hasta correr con Run Acceleration.")]
         [SerializeField, Range(0f, 1f)] private float turnLaunchStart = 0.7f;
         [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
         [SerializeField, Min(0f)] private float turnAroundCooldown = 0.4f;
@@ -329,7 +329,9 @@ namespace MedalloCity.Player
         /// <summary>
         /// Durante el giro de 180 el cuerpo frena, gira exactamente lo que gira la animación (se lee del
         /// clip, no se inventa con tiempos) y, cuando la animación va en su parte final, vuelve a arrancar
-        /// hacia el otro lado. El giro termina cuando el Animator sale del estado Running Turn 180.
+        /// hacia el otro lado a paso de caminar. Al terminar el giro, el movimiento normal lo acelera
+        /// poco a poco hasta correr (runAcceleration), como al empezar a correr desde quieto.
+        /// El giro termina cuando el Animator sale del estado Running Turn 180.
         /// Si el Animator no tiene ese estado, se usa un tiempo fijo (Turn Around Duration).
         /// </summary>
         private void UpdateTurnAround(bool grounded, Vector3 desiredDirection)
@@ -358,7 +360,8 @@ namespace MedalloCity.Player
             float currentAcceleration = turnAroundBraking;
             if (progress >= turnLaunchStart)
             {
-                targetVelocity = desiredDirection * (GameInput.Run ? runSpeed : walkSpeed);
+                // Sale caminando hacia el otro lado: uno o dos pasos y luego acelera hasta correr.
+                targetVelocity = desiredDirection * walkSpeed;
                 currentAcceleration = acceleration;
             }
 
