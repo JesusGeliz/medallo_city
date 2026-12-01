@@ -24,20 +24,11 @@ namespace MedalloCity.Core
         private const float KeyboardLookPixelsPerSecond = 900f;
         private const float GamepadLookPixelsPerSecond = 1100f;
 
-        // Palanca izquierda del control, en tres zonas (valores de 0 a 1):
-        //   por debajo de StickWalkMin           -> quieto
-        //   de StickWalkMin a casi el fondo      -> camina a velocidad normal
-        //   desde StickRunEnter (hasta soltar por debajo de StickRunExit) -> corre
-        // Así, mover la palanca poquito no da una caminata en cámara lenta con los pies patinando.
-        // La diferencia entre StickRunEnter y StickRunExit evita que parpadee entre caminar y correr
-        // cuando la palanca queda justo en el límite.
+        // Palanca izquierda del control: por debajo de este valor (0 a 1) se queda quieto;
+        // por encima camina a velocidad normal. Así, mover la palanca poquito no da una
+        // caminata en cámara lenta con los pies patinando. Correr se hace aparte, con el
+        // clic de la palanca (ver Run).
         private const float StickWalkMin = 0.3f;
-        private const float StickRunEnter = 0.9f;
-        private const float StickRunExit = 0.75f;
-
-#if ENABLE_INPUT_SYSTEM
-        private static bool stickRunning;
-#endif
 
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
         /// <remarks>
@@ -132,8 +123,9 @@ namespace MedalloCity.Core
         }
 
         /// <summary>
-        /// Verdadero mientras se corre: Shift izquierdo en el teclado, o la palanca izquierda del control
-        /// empujada a fondo (a medias camina, a fondo corre).
+        /// Verdadero mientras se mantiene la acción de correr: Shift izquierdo en el teclado, o el clic de la
+        /// palanra izquierda del control (L3 en Xbox y PlayStation) mientras se empuja para moverse.
+        /// No alterna: al soltar el clic vuelve a caminar.
         /// </summary>
         public static bool Run
         {
@@ -143,11 +135,8 @@ namespace MedalloCity.Core
                 Keyboard keyboard = Keyboard.current;
                 Gamepad gamepad = Gamepad.current;
                 bool keyboardRun = keyboard != null && keyboard.leftShiftKey.isPressed;
-
-                float stickMagnitude = gamepad == null ? 0f : gamepad.leftStick.ReadValue().magnitude;
-                stickRunning = stickMagnitude >= (stickRunning ? StickRunExit : StickRunEnter);
-
-                return keyboardRun || stickRunning;
+                bool gamepadRun = gamepad != null && gamepad.leftStickButton.isPressed;
+                return keyboardRun || gamepadRun;
 #elif ENABLE_LEGACY_INPUT_MANAGER
                 return Input.GetKey(KeyCode.LeftShift);
 #else
