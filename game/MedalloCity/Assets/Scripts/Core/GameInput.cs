@@ -109,7 +109,10 @@ namespace MedalloCity.Core
             }
         }
 
-        /// <summary>Verdadero mientras se mantiene la tecla de correr (Shift izquierdo, gatillo izquierdo o clic de la palanca izquierda).</summary>
+        /// <summary>
+        /// Verdadero mientras se mantiene la tecla de correr: Shift izquierdo, o el botón de abajo del control
+        /// (A en Xbox, Cruz en PlayStation).
+        /// </summary>
         public static bool Run
         {
             get
@@ -118,8 +121,7 @@ namespace MedalloCity.Core
                 Keyboard keyboard = Keyboard.current;
                 Gamepad gamepad = Gamepad.current;
                 bool keyboardRun = keyboard != null && keyboard.leftShiftKey.isPressed;
-                bool gamepadRun = gamepad != null &&
-                                  (gamepad.leftTrigger.isPressed || gamepad.leftStickButton.isPressed);
+                bool gamepadRun = gamepad != null && gamepad.buttonSouth.isPressed;
                 return keyboardRun || gamepadRun;
 #elif ENABLE_LEGACY_INPUT_MANAGER
                 return Input.GetKey(KeyCode.LeftShift);
@@ -129,7 +131,10 @@ namespace MedalloCity.Core
             }
         }
 
-        /// <summary>Verdadero solo en el cuadro en que se presiona saltar (Espacio o botón A / X del control).</summary>
+        /// <summary>
+        /// Verdadero solo en el cuadro en que se presiona saltar: Espacio, o el botón de la izquierda del control
+        /// (X en Xbox, Cuadrado en PlayStation).
+        /// </summary>
         public static bool JumpPressed
         {
             get
@@ -138,7 +143,7 @@ namespace MedalloCity.Core
                 Keyboard keyboard = Keyboard.current;
                 Gamepad gamepad = Gamepad.current;
                 bool keyboardJump = keyboard != null && keyboard.spaceKey.wasPressedThisFrame;
-                bool gamepadJump = gamepad != null && gamepad.buttonSouth.wasPressedThisFrame;
+                bool gamepadJump = gamepad != null && gamepad.buttonWest.wasPressedThisFrame;
                 return keyboardJump || gamepadJump;
 #elif ENABLE_LEGACY_INPUT_MANAGER
                 return Input.GetKeyDown(KeyCode.Space);
