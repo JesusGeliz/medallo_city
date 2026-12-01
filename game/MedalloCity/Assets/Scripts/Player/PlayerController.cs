@@ -49,6 +49,8 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
         [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue y mientras termina la animación al aterrizar (m/s por segundo). Más alto = se detiene antes y patina menos.")]
         [SerializeField, Min(0f)] private float takeoffBraking = 15f;
+        [Tooltip("Después de aterrizar, el cuerpo vuelve a poder moverse cuando la animación de salto lleva esta parte de su recorrido (0 a 1). 0.7 = recupera el control cuando falta el 30 %. Más bajo = recupera el control antes, pero puede patinar.")]
+        [SerializeField, Range(0.3f, 1f)] private float landingReleaseFraction = 0.7f;
 
         private CharacterController controller;
         private PlayerAnimationDriver animationDriver;
@@ -98,9 +100,10 @@ namespace MedalloCity.Player
             float currentAcceleration = acceleration;
 
             // Mientras las piernas están quietas (flexión previa al despegue, o animación de
-            // aterrizaje todavía en curso) el cuerpo tampoco avanza: si no, patina.
+            // aterrizaje que todavía no llegó a landingReleaseFraction) el cuerpo tampoco avanza:
+            // si no, patina.
             bool holdStill = takeoffPending
-                || (grounded && !airborneFromJump && IsJumpAnimationBusy());
+                || (grounded && !airborneFromJump && HoldsBodyAfterLanding());
 
             if (holdStill)
             {
@@ -194,6 +197,11 @@ namespace MedalloCity.Player
         private bool IsJumpAnimationBusy()
         {
             return animationDriver != null && animationDriver.JumpAnimationBusy;
+        }
+
+        private bool HoldsBodyAfterLanding()
+        {
+            return animationDriver != null && animationDriver.JumpAnimationHoldsBody(landingReleaseFraction);
         }
 
         private void Launch()
