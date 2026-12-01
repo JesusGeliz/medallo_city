@@ -17,6 +17,10 @@ namespace MedalloCity.Player
         // Por debajo de este valor se considera que no hay intención de moverse.
         private const float MinInputSqrMagnitude = 0.0001f;
 
+        // Tiempo mínimo en el aire antes de aceptar que ya aterrizó. Evita confundir
+        // el cuadro del despegue (todavía "en el piso") con un aterrizaje.
+        private const float MinAirTimeBeforeLanding = 0.1f;
+
         [Header("Referencias")]
         [Tooltip("Cámara que define hacia dónde es 'adelante'. Si queda vacía se usa la cámara principal.")]
         [SerializeField] private Transform cameraTransform;
@@ -34,13 +38,18 @@ namespace MedalloCity.Player
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
         [SerializeField] private float gravity = -20f;
         [Tooltip("Segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
-        [SerializeField, Min(0f)] private float takeoffDelay = 0.35f;
+        [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
+        [Tooltip("Segundos después de aterrizar en los que todavía no se acepta otro salto (dejar terminar la animación).")]
+        [SerializeField, Min(0f)] private float jumpRecovery = 0.25f;
 
         private CharacterController controller;
         private Vector3 horizontalVelocity;
         private float verticalVelocity;
         private bool takeoffPending;
         private float takeoffTimer;
+        private bool airborneFromJump;
+        private float airborneTime;
+        private float recoveryTimer;
 
         /// <summary>Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).</summary>
         public event System.Action Jumped;
@@ -89,12 +98,31 @@ namespace MedalloCity.Player
         /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
         /// pasado takeoffDelay, el cuerpo recibe el impulso. Así el personaje flexiona
         /// las rodillas antes de despegar, como en la vida real.
+        /// Mientras hay un salto en curso (flexión, aire y respiro al aterrizar) las
+        /// pulsaciones extra se ignoran, para que la animación y el cuerpo no se desincronicen.
         /// </summary>
         private void UpdateJump(bool grounded)
         {
+            if (recoveryTimer > 0f)
+            {
+                recoveryTimer -= Time.deltaTime;
+            }
+
+            if (airborneFromJump)
+            {
+                airborneTime += Time.deltaTime;
+                if (grounded && airborneTime > MinAirTimeBeforeLanding)
+                {
+                    airborneFromJump = false;
+                    recoveryTimer = jumpRecovery;
+                }
+
+                return;
+            }
+
             if (!takeoffPending)
             {
-                if (grounded && GameInput.JumpPressed)
+                if (grounded && recoveryTimer <= 0f && GameInput.JumpPressed)
                 {
                     Jumped?.Invoke();
 
@@ -130,6 +158,8 @@ namespace MedalloCity.Player
         private void Launch()
         {
             verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(gravity));
+            airborneFromJump = true;
+            airborneTime = 0f;
         }
 
         /// <summary>Dirección horizontal deseada, relativa a la cámara, con magnitud entre 0 y 1.</summary>
