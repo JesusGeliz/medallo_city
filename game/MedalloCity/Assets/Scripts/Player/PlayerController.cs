@@ -3,6 +3,19 @@ using UnityEngine;
 
 namespace MedalloCity.Player
 {
+    /// <summary>Tipo de salto que empieza el personaje, para elegir su animación y sus tiempos.</summary>
+    public enum JumpKind
+    {
+        /// <summary>Salto en el sitio: sin intención de moverse.</summary>
+        InPlace,
+
+        /// <summary>Salto hacia adelante: hay intención de moverse (caminando).</summary>
+        Forward,
+
+        /// <summary>Salto corriendo: hay intención de moverse y se está corriendo.</summary>
+        Running
+    }
+
     /// <summary>
     /// Movimiento del personaje en tercera persona: caminar, correr y saltar.
     /// "Adelante" es hacia donde mira la cámara, y el personaje gira hacia donde se mueve.
@@ -41,12 +54,16 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
         [Tooltip("Salto hacia adelante (con la palanca o W A S D empujados): igual que Takeoff Delay pero para la animación Forward Jump. Se ajusta probando.")]
         [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.4f;
+        [Tooltip("Salto corriendo: igual que Takeoff Delay pero para la animación del salto corriendo. Se ajusta probando.")]
+        [SerializeField, Min(0f)] private float runningTakeoffDelay = 0.2f;
         [Tooltip("Segundos después de aterrizar en los que el cuerpo se mantiene quieto (frena con Landing Braking) y no se acepta otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
         [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
         [Header("Salto: avance horizontal")]
         [Tooltip("Velocidad máxima horizontal en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
         [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
+        [Tooltip("Velocidad máxima horizontal en el aire para el salto corriendo (m/s). Un poco más que Jump Max Speed, para que llegue más lejos sin exagerar.")]
+        [SerializeField, Min(0f)] private float runningJumpMaxSpeed = 4.5f;
         [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue (m/s por segundo). Más alto = se detiene antes y patina menos.")]
         [SerializeField, Min(0f)] private float takeoffBraking = 15f;
         [Tooltip("Qué tan rápido se detiene el cuerpo al aterrizar, para no deslizarse con la velocidad que traía del aire (m/s por segundo). Más alto = frena más de golpe.")]
@@ -63,12 +80,13 @@ namespace MedalloCity.Player
         private bool airborneFromJump;
         private float airborneTime;
         private float recoveryTimer;
+        private JumpKind currentJumpKind;
 
         /// <summary>
         /// Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).
-        /// El valor es verdadero si es un salto hacia adelante (había intención de moverse al ppulsar).
+        /// El valor dice de qué tipo es: en el sitio, hacia adelante o corriendo.
         /// </summary>
-        public event System.Action<bool> Jumped;
+        public event System.Action<JumpKind> Jumped;
 
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
@@ -100,26 +118,36 @@ namespace MedalloCity.Player
             Vector3 desiredDirection = GetDesiredDirection();
             float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
             float currentAcceleration = acceleration;
+            bool runningJump = currentJumpKind == JumpKind.Running;
 
             // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
             // Eso pasa en la flexión previa al despegue, y al aterrizar: siempre durante el
             // respiro (recoveryTimer), y después hasta que la animación de salto llegue a
             // landingReleaseFraction. Al aterrizar se frena más fuerte, porque el cuerpo trae
-            // la velocidad que tenía en el aire.
+            // la velocidad que tenía en el aire. El salto corriendo es la excepción: la
+            // animación va en plena carrera, así que el cuerpo no se frena ni antes ni después.
             if (takeoffPending)
             {
-                targetSpeed = 0f;
-                currentAcceleration = takeoffBraking;
+                if (runningJump)
+                {
+                    targetSpeed = Mathf.Min(targetSpeed, runningJumpMaxSpeed);
+                }
+                else
+                {
+                    targetSpeed = 0f;
+                    currentAcceleration = takeoffBraking;
+                }
             }
-            else if (grounded && !airborneFromJump && (recoveryTimer > 0f || HoldsBodyAfterLanding()))
+            else if (grounded && !airborneFromJump && !runningJump
+                && (recoveryTimer > 0f || HoldsBodyAfterLanding()))
             {
                 targetSpeed = 0f;
                 currentAcceleration = landingBraking;
             }
             else if (airborneFromJump)
             {
-                // En el aire no se puede ir más rápido que jumpMaxSpeed.
-                targetSpeed = Mathf.Min(targetSpeed, jumpMaxSpeed);
+                // En el aire no se puede ir más rápido que el límite del tipo de salto.
+                targetSpeed = Mathf.Min(targetSpeed, runningJump ? runningJumpMaxSpeed : jumpMaxSpeed);
             }
 
             Vector3 targetVelocity = desiredDirection * targetSpeed;
@@ -138,7 +166,8 @@ namespace MedalloCity.Player
         /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
         /// pasado el retraso de despegue, el cuerpo recibe el impulso. Así el personaje flexiona
         /// las rodillas antes de despegar, como en la vida real. El retraso depende del tipo de
-        /// salto: en el sitio (takeoffDelay) o hacia adelante (forwardTakeoffDelay).
+        /// salto: en el sitio (takeoffDelay), hacia adelante (forwardTakeoffDelay) o corriendo
+        /// (runningTakeoffDelay).
         /// Un salto nuevo solo se acepta cuando el anterior terminó por completo: el cuerpo ya
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
@@ -166,10 +195,27 @@ namespace MedalloCity.Player
             {
                 if (grounded && recoveryTimer <= 0f && !IsJumpAnimationBusy() && GameInput.JumpPressed)
                 {
-                    bool forward = GameInput.Move.sqrMagnitude > MinInputSqrMagnitude;
-                    float delay = forward ? forwardTakeoffDelay : takeoffDelay;
+                    bool moving = GameInput.Move.sqrMagnitude > MinInputSqrMagnitude;
+                    JumpKind kind = !moving
+                        ? JumpKind.InPlace
+                        : (GameInput.Run ? JumpKind.Running : JumpKind.Forward);
 
-                    Jumped?.Invoke(forward);
+                    float delay;
+                    switch (kind)
+                    {
+                        case JumpKind.Running:
+                            delay = runningTakeoffDelay;
+                            break;
+                        case JumpKind.Forward:
+                            delay = forwardTakeoffDelay;
+                            break;
+                        default:
+                            delay = takeoffDelay;
+                            break;
+                    }
+
+                    currentJumpKind = kind;
+                    Jumped?.Invoke(kind);
 
                     if (delay <= 0f)
                     {
