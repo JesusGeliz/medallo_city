@@ -30,9 +30,16 @@ namespace MedalloCity.Core
         // clic de la palanca (ver Run).
         private const float StickWalkMin = 0.3f;
 
+        // Segundos que la palanca debe quedar suelta para que se deje de correr. Al invertir la
+        // dirección de golpe la palanca pasa un instante por el centro, y eso no debe cortar la carrera.
+        private const float StickRunReleaseGrace = 0.25f;
+
 #if ENABLE_INPUT_SYSTEM
         // Verdadero desde que se hace clic en la palanca izquierda hasta que se suelta la palanca.
         private static bool gamepadRunning;
+
+        // Última vez que la palanca izquierda estuvo empujada.
+        private static float lastStickMovingTime;
 #endif
 
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
@@ -130,7 +137,8 @@ namespace MedalloCity.Core
         /// <summary>
         /// Verdadero mientras se corre. Teclado: se mantiene Shift izquierdo. Control: un solo clic en la
         /// palanca izquierda (L3 en Xbox y PlayStation) mientras se empuja para moverse empieza a correr,
-        /// y se sigue corriendo hasta soltar la palanca.
+        /// y se sigue corriendo hasta soltar la palanca. Cambiar de dirección de golpe, aunque la palanca
+        /// cruce el centro un instante, no corta la carrera.
         /// </summary>
         public static bool Run
         {
@@ -148,13 +156,17 @@ namespace MedalloCity.Core
                 else
                 {
                     bool stickMoving = gamepad.leftStick.ReadValue().magnitude >= StickWalkMin;
-                    if (!stickMoving)
+                    if (stickMoving)
+                    {
+                        lastStickMovingTime = Time.unscaledTime;
+                        if (gamepad.leftStickButton.wasPressedThisFrame)
+                        {
+                            gamepadRunning = true;
+                        }
+                    }
+                    else if (Time.unscaledTime - lastStickMovingTime > StickRunReleaseGrace)
                     {
                         gamepadRunning = false;
-                    }
-                    else if (gamepad.leftStickButton.wasPressedThisFrame)
-                    {
-                        gamepadRunning = true;
                     }
                 }
 
