@@ -42,6 +42,12 @@ namespace MedalloCity.Player
         [Tooltip("Respiro mínimo, en segundos, después de aterrizar antes de aceptar otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
         [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
+        [Header("Salto: avance horizontal")]
+        [Tooltip("Velocidad máxima horizontal durante la flexión y en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
+        [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
+        [Tooltip("Qué tan rápido se frena durante la flexión previa al despegue (m/s por segundo). Más bajo = frena más suave.")]
+        [SerializeField, Min(0f)] private float takeoffBraking = 10f;
+
         private CharacterController controller;
         private PlayerAnimationDriver animationDriver;
         private Vector3 horizontalVelocity;
@@ -80,13 +86,27 @@ namespace MedalloCity.Player
                 verticalVelocity = GroundedStickVelocity;
             }
 
+            UpdateJump(grounded);
+
             Vector3 desiredDirection = GetDesiredDirection();
             float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
+            float currentAcceleration = acceleration;
+
+            if (takeoffPending || airborneFromJump)
+            {
+                // Saltando no se puede ir más rápido que jumpMaxSpeed.
+                targetSpeed = Mathf.Min(targetSpeed, jumpMaxSpeed);
+            }
+
+            if (takeoffPending)
+            {
+                // Durante la flexión de rodillas se frena de forma gradual, sin patinar.
+                currentAcceleration = takeoffBraking;
+            }
+
             Vector3 targetVelocity = desiredDirection * targetSpeed;
             horizontalVelocity = Vector3.MoveTowards(
-                horizontalVelocity, targetVelocity, acceleration * Time.deltaTime);
-
-            UpdateJump(grounded);
+                horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
 
             verticalVelocity += gravity * Time.deltaTime;
 
