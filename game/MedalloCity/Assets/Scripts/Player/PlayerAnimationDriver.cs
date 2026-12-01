@@ -10,6 +10,8 @@ namespace MedalloCity.Player
     /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco.
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
+    /// Al dar la vuelta corriendo activa el trigger "TurnAround".
+    /// El Animator no aplica root motion: todo el movimiento y el giro del cuerpo los hace el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerController))]
@@ -20,11 +22,13 @@ namespace MedalloCity.Player
         private const string JumpTriggerName = "Jump";
         private const string JumpForwardTriggerName = "JumpStanding";
         private const string JumpRunningTriggerName = "JumpRunning";
+        private const string TurnAroundTriggerName = "TurnAround";
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
         private static readonly int JumpForwardHash = Animator.StringToHash(JumpForwardTriggerName);
         private static readonly int JumpRunningHash = Animator.StringToHash(JumpRunningTriggerName);
+        private static readonly int TurnAroundHash = Animator.StringToHash(TurnAroundTriggerName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -122,17 +126,24 @@ namespace MedalloCity.Player
                 Debug.LogWarning(
                     "PlayerAnimationDriver: no se encontró ningún Animator en los hijos de " + name +
                     ". Pon el modelo del personaje dentro de este objeto.", this);
+                return;
             }
+
+            // El cuerpo se mueve y gira por código. Si el Animator aplicara también el giro de los
+            // clips (root motion), el modelo giraría dos veces o quedaría torcido respecto al cuerpo.
+            animator.applyRootMotion = false;
         }
 
         private void OnEnable()
         {
             playerController.Jumped += OnJumped;
+            playerController.TurnedAround += OnTurnedAround;
         }
 
         private void OnDisable()
         {
             playerController.Jumped -= OnJumped;
+            playerController.TurnedAround -= OnTurnedAround;
         }
 
         private void Update()
@@ -147,6 +158,16 @@ namespace MedalloCity.Player
             horizontalVelocity.y = 0f;
 
             animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, speedDampTime, Time.deltaTime);
+        }
+
+        private void OnTurnedAround()
+        {
+            if (animator == null)
+            {
+                return;
+            }
+
+            animator.SetTrigger(TurnAroundHash);
         }
 
         private void OnJumped(JumpKind kind)

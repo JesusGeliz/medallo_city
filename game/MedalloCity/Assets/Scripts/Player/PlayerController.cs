@@ -59,6 +59,24 @@ namespace MedalloCity.Player
         [Tooltip("Diferencia de ángulo (grados) entre hacia dónde va y hacia dónde quiere ir, a partir de la cual el giro frena al máximo (Sharp Turn Speed Factor).")]
         [SerializeField, Range(30f, 180f)] private float sharpTurnAngle = 120f;
 
+        [Header("Giro de 180 grados corriendo")]
+        [Tooltip("Velocidad mínima (m/s) para que, al empujar hacia el lado contrario, dé la vuelta con la animación Running Turn 180. Por debajo gira con las curvas normales.")]
+        [SerializeField, Min(0f)] private float turnAroundMinSpeed = 4.5f;
+        [Tooltip("Diferencia de ángulo (grados) entre hacia dónde corre y hacia dónde se empuja a partir de la cual da la vuelta con la animación. Más bajo = la usa en giros menos cerrados.")]
+        [SerializeField, Range(90f, 180f)] private float turnAroundAngle = 140f;
+        [Tooltip("Duración del giro en segundos. Debe ser igual a lo que dura el clip Running Turn 180 en el Animator (20 cuadros a 30 por segundo = 0.67).")]
+        [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
+        [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro (m/s por segundo).")]
+        [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
+        [Tooltip("Parte del giro (0 a 1) en la que el cuerpo empieza a girar.")]
+        [SerializeField, Range(0f, 1f)] private float turnRotationStart = 0.2f;
+        [Tooltip("Parte del giro (0 a 1) en la que el cuerpo termina de girar.")]
+        [SerializeField, Range(0f, 1f)] private float turnRotationEnd = 0.7f;
+        [Tooltip("Parte del giro (0 a 1) en la que el cuerpo vuelve a arrancar hacia el otro lado. Debe ser cercana o mayor a Turn Rotation End.")]
+        [SerializeField, Range(0f, 1f)] private float turnLaunchStart = 0.7f;
+        [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
+        [SerializeField, Min(0f)] private float turnAroundCooldown = 0.4f;
+
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
@@ -94,12 +112,20 @@ namespace MedalloCity.Player
         private float airborneTime;
         private float recoveryTimer;
         private JumpKind currentJumpKind;
+        private bool turningAround;
+        private float turnElapsed;
+        private float turnStartYaw;
+        private float turnYawDelta;
+        private float turnCooldownTimer;
 
         /// <summary>
         /// Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).
         /// El valor dice de qué tipo es: en el sitio, hacia adelante o corriendo.
         /// </summary>
         public event System.Action<JumpKind> Jumped;
+
+        /// <summary>Se dispara en el cuadro en que el personaje empieza a dar la vuelta corriendo.</summary>
+        public event System.Action TurnedAround;
 
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
@@ -129,6 +155,23 @@ namespace MedalloCity.Player
             UpdateJump(grounded);
 
             Vector3 desiredDirection = GetDesiredDirection();
+
+            if (turnCooldownTimer > 0f)
+            {
+                turnCooldownTimer -= Time.deltaTime;
+            }
+
+            if (!turningAround && CanStartTurnAround(grounded, desiredDirection))
+            {
+                StartTurnAround(desiredDirection);
+            }
+
+            if (turningAround)
+            {
+                UpdateTurnAround(grounded, desiredDirection);
+                return;
+            }
+
             float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
             float currentAcceleration = acceleration;
             bool runningJump = currentJumpKind == JumpKind.Running;
@@ -223,6 +266,74 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
+        /// Cuándo se da la vuelta con la animación: en el piso, corriendo rápido, sin salto de por medio,
+        /// y la palanca apunta casi al lado contrario de hacia donde se corre.
+        /// </summary>
+        private bool CanStartTurnAround(bool grounded, Vector3 desiredDirection)
+        {
+            if (!grounded || takeoffPending || airborneFromJump || recoveryTimer > 0f || turnCooldownTimer > 0f)
+            {
+                return false;
+            }
+
+            if (desiredDirection.sqrMagnitude < MinInputSqrMagnitude
+                || horizontalVelocity.magnitude < turnAroundMinSpeed)
+            {
+                return false;
+            }
+
+            if (IsJumpAnimationBusy())
+            {
+                return false;
+            }
+
+            return Vector3.Angle(horizontalVelocity, desiredDirection) >= turnAroundAngle;
+        }
+
+        private void StartTurnAround(Vector3 desiredDirection)
+        {
+            turningAround = true;
+            turnElapsed = 0f;
+            turnStartYaw = transform.eulerAngles.y;
+            float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
+            turnYawDelta = Mathf.DeltaAngle(turnStartYaw, targetYaw);
+            TurnedAround?.Invoke();
+        }
+
+        /// <summary>
+        /// Durante el giro de 180 el cuerpo frena, gira de forma sincronizada con la animación
+        /// (por tiempo, no leyendo el Animator) y al final vuelve a arrancar hacia el otro lado.
+        /// </summary>
+        private void UpdateTurnAround(bool grounded, Vector3 desiredDirection)
+        {
+            turnElapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(turnElapsed / turnAroundDuration);
+
+            float rotationT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(turnRotationStart, turnRotationEnd, progress));
+            transform.rotation = Quaternion.Euler(0f, turnStartYaw + turnYawDelta * rotationT, 0f);
+
+            Vector3 targetVelocity = Vector3.zero;
+            float currentAcceleration = turnAroundBraking;
+            if (progress >= turnLaunchStart)
+            {
+                targetVelocity = desiredDirection * (GameInput.Run ? runSpeed : walkSpeed);
+                currentAcceleration = acceleration;
+            }
+
+            horizontalVelocity = Vector3.MoveTowards(
+                horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+
+            verticalVelocity += gravity * Time.deltaTime;
+            controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
+
+            if (turnElapsed >= turnAroundDuration || !grounded)
+            {
+                turningAround = false;
+                turnCooldownTimer = turnAroundCooldown;
+            }
+        }
+
+        /// <summary>
         /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
         /// pasado el retraso de despegue, el cuerpo recibe el impulso. Así el personaje flexiona
         /// las rodillas antes de despegar, como en la vida real. El retraso depende del tipo de
@@ -231,6 +342,7 @@ namespace MedalloCity.Player
         /// Un salto nuevo solo se acepta cuando el anterior terminó por completo: el cuerpo ya
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
+        /// Tampoco se acepta mientras dura el giro de 180.
         /// </summary>
         private void UpdateJump(bool grounded)
         {
@@ -253,7 +365,8 @@ namespace MedalloCity.Player
 
             if (!takeoffPending)
             {
-                if (grounded && recoveryTimer <= 0f && !IsJumpAnimationBusy() && GameInput.JumpPressed)
+                if (grounded && recoveryTimer <= 0f && !turningAround
+                    && !IsJumpAnimationBusy() && GameInput.JumpPressed)
                 {
                     bool moving = GameInput.Move.sqrMagnitude > MinInputSqrMagnitude;
                     JumpKind kind = !moving
