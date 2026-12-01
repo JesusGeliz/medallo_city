@@ -34,7 +34,7 @@ namespace MedalloCity.Player
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
         [SerializeField] private float gravity = -20f;
         [Tooltip("Segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
-        [SerializeField, Min(0f)] private float takeoffDelay = 0.2f;
+        [SerializeField, Min(0f)] private float takeoffDelay = 0.35f;
 
         private CharacterController controller;
         private Vector3 horizontalVelocity;
