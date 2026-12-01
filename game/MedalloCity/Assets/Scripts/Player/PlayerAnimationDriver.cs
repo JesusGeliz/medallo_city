@@ -11,9 +11,8 @@ namespace MedalloCity.Player
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// Al dar la vuelta corriendo activa el trigger "TurnAround".
-    /// El Animator no aplica root motion por su cuenta: el cuerpo lo mueve el código. Para el giro
-    /// de 180 se lee la rotación que trae el clip (RootYawDelta) y el controlador la aplica al cuerpo,
-    /// así el giro del cuerpo coincide exactamente con el de la animación.
+    /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código. Para sincronizar el
+    /// giro de 180 con la animación se expone el avance del clip (TurnNormalizedTime).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerController))]
@@ -86,23 +85,6 @@ namespace MedalloCity.Player
 
                 AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
                 return current.IsName(turnStateName) ? Mathf.Clamp01(current.normalizedTime) : 0f;
-            }
-        }
-
-        /// <summary>
-        /// Giro (grados, alrededor de la vertical) que la animación aplicó en el último cuadro, aunque el
-        /// root motion esté apagado. Es cero cuando el clip actual no gira el cuerpo.
-        /// </summary>
-        public float RootYawDelta
-        {
-            get
-            {
-                if (animator == null)
-                {
-                    return 0f;
-                }
-
-                return Mathf.DeltaAngle(0f, animator.deltaRotation.eulerAngles.y);
             }
         }
 
