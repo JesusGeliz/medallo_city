@@ -1,0 +1,117 @@
+using MedalloCity.Core;
+using UnityEngine;
+
+namespace MedalloCity.Player
+{
+    /// <summary>
+    /// Movimiento del personaje en tercera persona: caminar, correr y saltar.
+    /// "Adelante" es hacia donde mira la cámara, y el personaje gira hacia donde se mueve.
+    /// Usa CharacterController, que ya maneja choques con paredes y escalones.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        // Pequeña velocidad hacia abajo que mantiene al personaje pegado al piso.
+        private const float GroundedStickVelocity = -2f;
+
+        // Por debajo de este valor se considera que no hay intención de moverse.
+        private const float MinInputSqrMagnitude = 0.0001f;
+
+        [Header("Referencias")]
+        [Tooltip("Cámara que define hacia dónde es 'adelante'. Si queda vacía se usa la cámara principal.")]
+        [SerializeField] private Transform cameraTransform;
+
+        [Header("Movimiento (metros por segundo)")]
+        [SerializeField, Min(0f)] private float walkSpeed = 4f;
+        [SerializeField, Min(0f)] private float runSpeed = 8f;
+        [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca.")]
+        [SerializeField, Min(0f)] private float acceleration = 40f;
+        [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
+        [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
+
+        [Header("Salto y gravedad")]
+        [SerializeField, Min(0f)] private float jumpHeight = 1f;
+        [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
+        [SerializeField] private float gravity = -20f;
+
+        private CharacterController controller;
+        private Vector3 horizontalVelocity;
+        private float verticalVelocity;
+
+        /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
+        public void SetCamera(Transform newCamera)
+        {
+            cameraTransform = newCamera;
+        }
+
+        private void Awake()
+        {
+            controller = GetComponent<CharacterController>();
+
+            if (cameraTransform == null && Camera.main != null)
+            {
+                cameraTransform = Camera.main.transform;
+            }
+        }
+
+        private void Update()
+        {
+            bool grounded = controller.isGrounded;
+            if (grounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = GroundedStickVelocity;
+            }
+
+            Vector3 desiredDirection = GetDesiredDirection();
+            float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
+            Vector3 targetVelocity = desiredDirection * targetSpeed;
+            horizontalVelocity = Vector3.MoveTowards(
+                horizontalVelocity, targetVelocity, acceleration * Time.deltaTime);
+
+            if (grounded && GameInput.JumpPressed)
+            {
+                verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(gravity));
+            }
+
+            verticalVelocity += gravity * Time.deltaTime;
+
+            Vector3 velocity = horizontalVelocity + Vector3.up * verticalVelocity;
+            controller.Move(velocity * Time.deltaTime);
+
+            TurnTowards(desiredDirection);
+        }
+
+        /// <summary>Dirección horizontal deseada, relativa a la cámara, con magnitud entre 0 y 1.</summary>
+        private Vector3 GetDesiredDirection()
+        {
+            Vector2 input = GameInput.Move;
+            if (input.sqrMagnitude < MinInputSqrMagnitude)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 forward = Vector3.forward;
+            Vector3 right = Vector3.right;
+
+            if (cameraTransform != null)
+            {
+                forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+                right = Vector3.ProjectOnPlane(cameraTransform.right, Vector3.up).normalized;
+            }
+
+            return forward * input.y + right * input.x;
+        }
+
+        private void TurnTowards(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < MinInputSqrMagnitude)
+            {
+                return;
+            }
+
+            Quaternion targetRotation = Quaternion.LookRotation(direction, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation, targetRotation, turnSpeedDegrees * Time.deltaTime);
+        }
+    }
+}
