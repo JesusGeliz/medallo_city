@@ -84,12 +84,14 @@ namespace MedalloCity.Player
         [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
         [Tooltip("Segundos desde que empieza el giro hasta que el cuerpo empieza a girar.")]
         [SerializeField, Min(0f)] private float turnRotationDelay = 0.05f;
-        [Tooltip("Segundos que tarda el cuerpo en dar la vuelta completa. Más alto = giro más lento. La animación dura unos 0.67 s.")]
+        [Tooltip("Segundos que tarda el cuerpo en dar la vuelta completa. Más alto = giro más lento. La animación dura unos 0.67 s (dividido por la velocidad del clip en el Animator).")]
         [SerializeField, Min(0.05f)] private float turnRotationDuration = 0.5f;
         [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro, hasta paso de caminar (m/s por segundo). Durante la vuelta avanza caminando hacia donde mira.")]
         [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
         [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
         [SerializeField, Min(0f)] private float turnAroundCooldown = 0.4f;
+        [Tooltip("Marca esta casilla si el pie de apoyo patina en los giros hacia los dos lados: intercambia qué clip (original o espejo) se usa para cada lado.")]
+        [SerializeField] private bool swapTurnClips;
 
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
@@ -138,8 +140,11 @@ namespace MedalloCity.Player
         /// </summary>
         public event System.Action<JumpKind> Jumped;
 
-        /// <summary>Se dispara en el cuadro en que el personaje empieza a dar la vuelta corriendo.</summary>
-        public event System.Action TurnedAround;
+        /// <summary>
+        /// Se dispara en el cuadro en que el personaje empieza a dar la vuelta corriendo.
+        /// El valor es verdadero si debe usarse el clip espejo (según hacia qué lado gira el cuerpo).
+        /// </summary>
+        public event System.Action<bool> TurnedAround;
 
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
@@ -308,7 +313,7 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Cuándo se da la vuelta con la animación: en el piso, corriendo rápido, sin salto de por medio,
-        /// y la palanca apunta casi al lado contrario de hacia donde se corre.
+        /// y la palanca apunta casi al lado contrario de hacia dónde se corre.
         /// </summary>
         private bool CanStartTurnAround(bool grounded, Vector3 desiredDirection)
         {
@@ -338,7 +343,11 @@ namespace MedalloCity.Player
             turnStartYaw = transform.eulerAngles.y;
             float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
             turnYawDelta = Mathf.DeltaAngle(turnStartYaw, targetYaw);
-            TurnedAround?.Invoke();
+
+            // Giro positivo = hacia la derecha. El clip original y el espejo giran cada uno hacia un
+            // lado; swapTurnClips intercambia cuál va a cada lado si queda al revés.
+            bool mirrored = (turnYawDelta > 0f) != swapTurnClips;
+            TurnedAround?.Invoke(mirrored);
         }
 
         /// <summary>
@@ -348,7 +357,7 @@ namespace MedalloCity.Player
         /// A la vez frena hasta paso de caminar y avanza hacia donde mira, así los pasos caminando
         /// ocurren durante la vuelta y al terminar ya va caminando hacia el otro lado; desde ahí el
         /// movimiento normal lo acelera poco a poco hasta correr (runAcceleration).
-        /// El giro termina cuando el Animator sale del estado Running Turn 180.
+        /// El giro termina cuando el Animator sale del estado Running Turn 180 (original o espejo).
         /// Si el Animator no tiene ese estado, se usa un tiempo fijo (Turn Around Duration).
         /// </summary>
         private void UpdateTurnAround(bool grounded, Vector3 desiredDirection)

@@ -10,9 +10,9 @@ namespace MedalloCity.Player
     /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco.
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
-    /// Al dar la vuelta corriendo activa el trigger "TurnAround".
-    /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código. Para sincronizar el
-    /// giro de 180 con la animación se expone el avance del clip (TurnNormalizedTime).
+    /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
+    /// (clip espejo), según hacia qué lado gira el cuerpo.
+    /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerController))]
@@ -24,12 +24,14 @@ namespace MedalloCity.Player
         private const string JumpForwardTriggerName = "JumpStanding";
         private const string JumpRunningTriggerName = "JumpRunning";
         private const string TurnAroundTriggerName = "TurnAround";
+        private const string TurnAroundMirrorTriggerName = "TurnAroundMirror";
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
         private static readonly int JumpForwardHash = Animator.StringToHash(JumpForwardTriggerName);
         private static readonly int JumpRunningHash = Animator.StringToHash(JumpRunningTriggerName);
         private static readonly int TurnAroundHash = Animator.StringToHash(TurnAroundTriggerName);
+        private static readonly int TurnAroundMirrorHash = Animator.StringToHash(TurnAroundMirrorTriggerName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -43,6 +45,9 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado del giro de 180 en el Animator Controller (el cuadro del clip Running Turn 180).")]
         [SerializeField] private string turnStateName = "Running Turn 180";
 
+        [Tooltip("Nombre exacto del estado del giro de 180 espejo en el Animator Controller (el cuadro del clip espejo). Si no existe, siempre se usa el clip original.")]
+        [SerializeField] private string turnMirrorStateName = "Running Turn 181";
+
         private CharacterController controller;
         private PlayerController playerController;
         private Animator animator;
@@ -50,8 +55,11 @@ namespace MedalloCity.Player
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
         public bool HasTurnState { get; private set; }
 
+        /// <summary>Verdadero si el Animator Controller tiene el estado del giro espejo con el nombre esperado.</summary>
+        public bool HasMirrorTurnState { get; private set; }
+
         /// <summary>
-        /// Verdadero mientras el Animator está en el estado del giro de 180, o entrando a él.
+        /// Verdadero mientras el Animator está en el estado del giro de 180 (original o espejo), o entrando a él.
         /// </summary>
         public bool TurnAnimationActive
         {
@@ -62,29 +70,12 @@ namespace MedalloCity.Player
                     return false;
                 }
 
-                if (animator.GetCurrentAnimatorStateInfo(0).IsName(turnStateName))
+                if (IsTurnState(animator.GetCurrentAnimatorStateInfo(0)))
                 {
                     return true;
                 }
 
-                return animator.IsInTransition(0) && animator.GetNextAnimatorStateInfo(0).IsName(turnStateName);
-            }
-        }
-
-        /// <summary>
-        /// Avance del clip del giro de 180 (0 a 1). Vale 0 mientras todavía está entrando al estado.
-        /// </summary>
-        public float TurnNormalizedTime
-        {
-            get
-            {
-                if (animator == null || !HasTurnState)
-                {
-                    return 0f;
-                }
-
-                AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
-                return current.IsName(turnStateName) ? Mathf.Clamp01(current.normalizedTime) : 0f;
+                return animator.IsInTransition(0) && IsTurnState(animator.GetNextAnimatorStateInfo(0));
             }
         }
 
@@ -142,6 +133,11 @@ namespace MedalloCity.Player
             return false;
         }
 
+        private bool IsTurnState(AnimatorStateInfo state)
+        {
+            return state.IsName(turnStateName) || (HasMirrorTurnState && state.IsName(turnMirrorStateName));
+        }
+
         private bool IsJumpState(AnimatorStateInfo state)
         {
             if (state.IsName(runningJumpStateName))
@@ -185,6 +181,14 @@ namespace MedalloCity.Player
                     "PlayerAnimationDriver: el Animator no tiene un estado llamado '" + turnStateName +
                     "'. El giro de 180 usará un tiempo fijo en vez de seguir la animación. Revisa el nombre del cuadro en el Animator.", this);
             }
+
+            HasMirrorTurnState = animator.HasState(0, Animator.StringToHash(turnMirrorStateName));
+            if (!HasMirrorTurnState)
+            {
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: el Animator no tiene un estado llamado '" + turnMirrorStateName +
+                    "'. Los giros de 180 usarán siempre el clip original. Revisa el nombre del cuadro del clip espejo en el Animator.", this);
+            }
         }
 
         private void OnEnable()
@@ -213,14 +217,25 @@ namespace MedalloCity.Player
             animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, speedDampTime, Time.deltaTime);
         }
 
-        private void OnTurnedAround()
+        private void OnTurnedAround(bool mirrored)
         {
             if (animator == null)
             {
                 return;
             }
 
-            animator.SetTrigger(TurnAroundHash);
+            // Se limpia el trigger del otro clip para que no quede uno guardado esperando.
+            animator.ResetTrigger(TurnAroundHash);
+            animator.ResetTrigger(TurnAroundMirrorHash);
+
+            if (mirrored && HasMirrorTurnState)
+            {
+                animator.SetTrigger(TurnAroundMirrorHash);
+            }
+            else
+            {
+                animator.SetTrigger(TurnAroundHash);
+            }
         }
 
         private void OnJumped(JumpKind kind)
