@@ -37,6 +37,9 @@ namespace MedalloCity.Player
         // Diferencia de ángulo (grados) por debajo de la cual un giro no frena nada.
         private const float CurveBrakeStartAngle = 20f;
 
+        // Margen (m/s) para comparar velocidades sin que un redondeo cambie el resultado.
+        private const float SpeedEpsilon = 0.01f;
+
         // Segundos que se espera a que el Animator entre al estado del giro de 180 antes de
         // dar el giro por terminado. Entre el trigger y el cambio de estado pasan unos cuadros.
         private const float TurnEntryGrace = 0.2f;
@@ -51,8 +54,10 @@ namespace MedalloCity.Player
         [Header("Movimiento (metros por segundo)")]
         [SerializeField, Min(0f)] private float walkSpeed = 1.5f;
         [SerializeField, Min(0f)] private float runSpeed = 6.5f;
-        [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca.")]
+        [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca. También se usa para frenar.")]
         [SerializeField, Min(0f)] private float acceleration = 40f;
+        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco.")]
+        [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
         [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
 
@@ -178,7 +183,7 @@ namespace MedalloCity.Player
             bool runningJump = currentJumpKind == JumpKind.Running;
 
             // Verdadero cuando el personaje se mueve "normal" por el piso (sin salto de por medio).
-            // Solo en ese caso se aplican las curvas al correr.
+            // Solo en ese caso se aplican las curvas al correr y el arranque gradual.
             bool freeMovement = false;
 
             // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
@@ -213,6 +218,11 @@ namespace MedalloCity.Player
             else
             {
                 freeMovement = grounded;
+                if (freeMovement)
+                {
+                    currentAcceleration = GetGroundAcceleration(
+                        targetSpeed, desiredDirection.sqrMagnitude > MinInputSqrMagnitude);
+                }
             }
 
             // Curva: por encima de curveMinSpeed la dirección de la carrera gira de forma gradual,
@@ -242,6 +252,22 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
+        /// Aceleración en el piso. Solo la subida de caminar a correr es gradual (runAcceleration): el
+        /// personaje arranca caminando y luego acelera. Para el resto (arrancar de quieto hasta el paso
+        /// de caminar, frenar, soltar la palanca) se usa la aceleración normal, que es más seca.
+        /// </summary>
+        private float GetGroundAcceleration(float targetSpeed, bool hasInput)
+        {
+            float speed = horizontalVelocity.magnitude;
+            bool speedingUpToRun = hasInput
+                && targetSpeed > walkSpeed + SpeedEpsilon
+                && speed >= walkSpeed - SpeedEpsilon
+                && speed < targetSpeed;
+
+            return speedingUpToRun ? runAcceleration : acceleration;
+        }
+
+        /// <summary>
         /// Gira la velocidad hacia la dirección deseada con un límite de grados por segundo (más
         /// bajo cuanto más rápido se va) y ajusta la rapidez por separado. En un giro cerrado la
         /// rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
@@ -262,7 +288,9 @@ namespace MedalloCity.Player
             float curveSpeed = targetSpeed * Mathf.Clamp01(desiredDirection.magnitude)
                 * Mathf.Lerp(1f, sharpTurnSpeedFactor, sharpness);
 
-            float newSpeed = Mathf.MoveTowards(speed, curveSpeed, currentAcceleration * Time.deltaTime);
+            // Frenar en el giro es rápido; volver a acelerar al salir de la curva usa la aceleración recibida.
+            float rate = curveSpeed < speed ? Mathf.Max(currentAcceleration, acceleration) : currentAcceleration;
+            float newSpeed = Mathf.MoveTowards(speed, curveSpeed, rate * Time.deltaTime);
             horizontalVelocity = horizontalVelocity.normalized * newSpeed;
         }
 
