@@ -40,15 +40,17 @@ namespace MedalloCity.Player
         [Tooltip("Salto en el sitio (sin empujar la palanca ni W A S D): segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
         [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
         [Tooltip("Salto hacia adelante (con la palanca o W A S D empujados): igual que Takeoff Delay pero para la animación Forward Jump. Se ajusta probando.")]
-        [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.5f;
+        [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.4f;
         [Tooltip("Respiro mínimo, en segundos, después de aterrizar antes de aceptar otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
         [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
         [Header("Salto: avance horizontal")]
         [Tooltip("Velocidad máxima horizontal en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
         [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
-        [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue y mientras termina la animación al aterrizar (m/s por segundo). Más alto = se detiene antes y patina menos.")]
+        [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue (m/s por segundo). Más alto = se detiene antes y patina menos.")]
         [SerializeField, Min(0f)] private float takeoffBraking = 15f;
+        [Tooltip("Qué tan rápido se detiene el cuerpo al aterrizar, para no deslizarse con la velocidad que traía del aire (m/s por segundo). Más alto = frena más de golpe.")]
+        [SerializeField, Min(0f)] private float landingBraking = 40f;
         [Tooltip("Después de aterrizar, el cuerpo vuelve a poder moverse cuando la animación de salto lleva esta parte de su recorrido (0 a 1). 0.7 = recupera el control cuando falta el 30 %. Más bajo = recupera el control antes, pero puede patinar.")]
         [SerializeField, Range(0.3f, 1f)] private float landingReleaseFraction = 0.7f;
 
@@ -99,16 +101,19 @@ namespace MedalloCity.Player
             float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
             float currentAcceleration = acceleration;
 
-            // Mientras las piernas están quietas (flexión previa al despegue, o animación de
-            // aterrizaje que todavía no llegó a landingReleaseFraction) el cuerpo tampoco avanza:
-            // si no, patina.
-            bool holdStill = takeoffPending
-                || (grounded && !airborneFromJump && HoldsBodyAfterLanding());
-
-            if (holdStill)
+            // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
+            // Eso pasa en la flexión previa al despegue y en la animación de aterrizaje
+            // (hasta que llega a landingReleaseFraction). Al aterrizar se frena más fuerte,
+            // porque el cuerpo trae la velocidad que tenía en el aire.
+            if (takeoffPending)
             {
                 targetSpeed = 0f;
                 currentAcceleration = takeoffBraking;
+            }
+            else if (grounded && !airborneFromJump && HoldsBodyAfterLanding())
+            {
+                targetSpeed = 0f;
+                currentAcceleration = landingBraking;
             }
             else if (airborneFromJump)
             {
