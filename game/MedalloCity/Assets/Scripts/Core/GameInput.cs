@@ -24,9 +24,14 @@ namespace MedalloCity.Core
         private const float KeyboardLookPixelsPerSecond = 900f;
         private const float GamepadLookPixelsPerSecond = 1100f;
 
-        // Correr con el control: se empieza al empujar la palanca izquierda hasta este punto (0 a 1)
-        // y se deja de correr al soltarla por debajo del segundo valor. La diferencia entre los dos
-        // evita que parpadee entre caminar y correr cuando la palanca queda justo en el límite.
+        // Palanca izquierda del control, en tres zonas (valores de 0 a 1):
+        //   por debajo de StickWalkMin           -> quieto
+        //   de StickWalkMin a casi el fondo      -> camina a velocidad normal
+        //   desde StickRunEnter (hasta soltar por debajo de StickRunExit) -> corre
+        // Así, mover la palanca poquito no da una caminata en cámara lenta con los pies patinando.
+        // La diferencia entre StickRunEnter y StickRunExit evita que parpadee entre caminar y correr
+        // cuando la palanca queda justo en el límite.
+        private const float StickWalkMin = 0.3f;
         private const float StickRunEnter = 0.9f;
         private const float StickRunExit = 0.75f;
 
@@ -35,7 +40,10 @@ namespace MedalloCity.Core
 #endif
 
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
-        /// <remarks>Teclas W A S D o palanca izquierda del control.</remarks>
+        /// <remarks>
+        /// Teclas W A S D o palanca izquierda del control. Con la palanca, la magnitud es 0 o 1
+        /// (la rapidez la decide Run), no proporcional a cuánto se empuja.
+        /// </remarks>
         public static Vector2 Move
         {
             get
@@ -53,7 +61,11 @@ namespace MedalloCity.Core
                 Gamepad gamepad = Gamepad.current;
                 if (gamepad != null)
                 {
-                    move += gamepad.leftStick.ReadValue();
+                    Vector2 stick = gamepad.leftStick.ReadValue();
+                    if (stick.magnitude >= StickWalkMin)
+                    {
+                        move += stick.normalized;
+                    }
                 }
 
                 return Vector2.ClampMagnitude(move, 1f);
