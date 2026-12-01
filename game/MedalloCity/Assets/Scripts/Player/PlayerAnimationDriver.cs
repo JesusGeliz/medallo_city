@@ -8,8 +8,8 @@ namespace MedalloCity.Player
     /// es un hijo con su propio Animator, así que se busca en los hijos.
     /// Cada cuadro envía la velocidad horizontal (m/s) al parámetro "Speed" del Animator,
     /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco.
-    /// Al empezar un salto activa un trigger: "Jump" (salto en el sitio) o "JumpStanding"
-    /// (salto hacia adelante, cuando hay intención de moverse).
+    /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
+    /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerController))]
@@ -19,16 +19,21 @@ namespace MedalloCity.Player
         private const string SpeedParameterName = "Speed";
         private const string JumpTriggerName = "Jump";
         private const string JumpForwardTriggerName = "JumpStanding";
+        private const string JumpRunningTriggerName = "JumpRunning";
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
         private static readonly int JumpForwardHash = Animator.StringToHash(JumpForwardTriggerName);
+        private static readonly int JumpRunningHash = Animator.StringToHash(JumpRunningTriggerName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
 
         [Tooltip("Nombres exactos de los estados de salto en el Animator Controller (los cuadros de cada salto). Cada salto nuevo que se agregue al Animator va aquí.")]
         [SerializeField] private string[] jumpStateNames = { "Jumping", "Forward Jump" };
+
+        [Tooltip("Nombre exacto del estado del salto corriendo en el Animator Controller (el cuadro que se llama Jump).")]
+        [SerializeField] private string runningJumpStateName = "Jump";
 
         private CharacterController controller;
         private PlayerController playerController;
@@ -90,6 +95,11 @@ namespace MedalloCity.Player
 
         private bool IsJumpState(AnimatorStateInfo state)
         {
+            if (state.IsName(runningJumpStateName))
+            {
+                return true;
+            }
+
             for (int i = 0; i < jumpStateNames.Length; i++)
             {
                 if (state.IsName(jumpStateNames[i]))
@@ -139,16 +149,30 @@ namespace MedalloCity.Player
             animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, speedDampTime, Time.deltaTime);
         }
 
-        private void OnJumped(bool forward)
+        private void OnJumped(JumpKind kind)
         {
             if (animator == null)
             {
                 return;
             }
 
-            // Se limpia el trigger del otro salto para que no quede uno guardado esperando.
-            animator.ResetTrigger(forward ? JumpHash : JumpForwardHash);
-            animator.SetTrigger(forward ? JumpForwardHash : JumpHash);
+            // Se limpian los triggers de los otros saltos para que no quede uno guardado esperando.
+            animator.ResetTrigger(JumpHash);
+            animator.ResetTrigger(JumpForwardHash);
+            animator.ResetTrigger(JumpRunningHash);
+
+            switch (kind)
+            {
+                case JumpKind.Running:
+                    animator.SetTrigger(JumpRunningHash);
+                    break;
+                case JumpKind.Forward:
+                    animator.SetTrigger(JumpForwardHash);
+                    break;
+                default:
+                    animator.SetTrigger(JumpHash);
+                    break;
+            }
         }
     }
 }
