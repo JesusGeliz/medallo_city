@@ -11,7 +11,9 @@ namespace MedalloCity.Player
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// Al dar la vuelta corriendo activa el trigger "TurnAround".
-    /// El Animator no aplica root motion: todo el movimiento y el giro del cuerpo los hace el código.
+    /// El Animator no aplica root motion por su cuenta: el cuerpo lo mueve el código. Para el giro
+    /// de 180 se lee la rotación que trae el clip (RootYawDelta) y el controlador la aplica al cuerpo,
+    /// así el giro del cuerpo coincide exactamente con el de la animación.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerController))]
@@ -39,9 +41,70 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado del salto corriendo en el Animator Controller (el cuadro que se llama Jump).")]
         [SerializeField] private string runningJumpStateName = "Jump";
 
+        [Tooltip("Nombre exacto del estado del giro de 180 en el Animator Controller (el cuadro del clip Running Turn 180).")]
+        [SerializeField] private string turnStateName = "Running Turn 180";
+
         private CharacterController controller;
         private PlayerController playerController;
         private Animator animator;
+
+        /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
+        public bool HasTurnState { get; private set; }
+
+        /// <summary>
+        /// Verdadero mientras el Animator está en el estado del giro de 180, o entrando a él.
+        /// </summary>
+        public bool TurnAnimationActive
+        {
+            get
+            {
+                if (animator == null || !HasTurnState)
+                {
+                    return false;
+                }
+
+                if (animator.GetCurrentAnimatorStateInfo(0).IsName(turnStateName))
+                {
+                    return true;
+                }
+
+                return animator.IsInTransition(0) && animator.GetNextAnimatorStateInfo(0).IsName(turnStateName);
+            }
+        }
+
+        /// <summary>
+        /// Avance del clip del giro de 180 (0 a 1). Vale 0 mientras todavía está entrando al estado.
+        /// </summary>
+        public float TurnNormalizedTime
+        {
+            get
+            {
+                if (animator == null || !HasTurnState)
+                {
+                    return 0f;
+                }
+
+                AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+                return current.IsName(turnStateName) ? Mathf.Clamp01(current.normalizedTime) : 0f;
+            }
+        }
+
+        /// <summary>
+        /// Giro (grados, alrededor de la vertical) que la animación aplicó en el último cuadro, aunque el
+        /// root motion esté apagado. Es cero cuando el clip actual no gira el cuerpo.
+        /// </summary>
+        public float RootYawDelta
+        {
+            get
+            {
+                if (animator == null)
+                {
+                    return 0f;
+                }
+
+                return Mathf.DeltaAngle(0f, animator.deltaRotation.eulerAngles.y);
+            }
+        }
 
         /// <summary>
         /// Verdadero mientras el Animator está en un estado de salto, o entrando o saliendo de él.
@@ -132,6 +195,14 @@ namespace MedalloCity.Player
             // El cuerpo se mueve y gira por código. Si el Animator aplicara también el giro de los
             // clips (root motion), el modelo giraría dos veces o quedaría torcido respecto al cuerpo.
             animator.applyRootMotion = false;
+
+            HasTurnState = animator.HasState(0, Animator.StringToHash(turnStateName));
+            if (!HasTurnState)
+            {
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: el Animator no tiene un estado llamado '" + turnStateName +
+                    "'. El giro de 180 usará un tiempo fijo en vez de seguir la animación. Revisa el nombre del cuadro en el Animator.", this);
+            }
         }
 
         private void OnEnable()
