@@ -34,6 +34,9 @@ namespace MedalloCity.Player
         // el cuadro del despegue (todavía "en el piso") con un aterrizaje.
         private const float MinAirTimeBeforeLanding = 0.1f;
 
+        // Diferencia de ángulo (grados) por debajo de la cual un giro no frena nada.
+        private const float CurveBrakeStartAngle = 20f;
+
         [Header("Referencias")]
         [Tooltip("Cámara que define hacia dónde es 'adelante'. Si queda vacía se usa la cámara principal.")]
         [SerializeField] private Transform cameraTransform;
@@ -45,6 +48,16 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float acceleration = 40f;
         [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
+
+        [Header("Curvas al correr")]
+        [Tooltip("Por encima de esta velocidad (m/s) el personaje describe curvas en vez de girar sobre su sitio.")]
+        [SerializeField, Min(0f)] private float curveMinSpeed = 2.5f;
+        [Tooltip("Qué tan rápido gira la dirección de la carrera a máxima velocidad (grados por segundo). Más bajo = curvas más abiertas. A menos velocidad gira más rápido, hasta Turn Speed Degrees.")]
+        [SerializeField, Min(1f)] private float runTurnSpeedDegrees = 200f;
+        [Tooltip("En un giro muy cerrado la velocidad baja a esta fracción (0 a 1) de la deseada: el personaje frena, gira y vuelve a acelerar al salir de la curva. 1 = no frena.")]
+        [SerializeField, Range(0f, 1f)] private float sharpTurnSpeedFactor = 0.4f;
+        [Tooltip("Diferencia de ángulo (grados) entre hacia dónde va y hacia dónde quiere ir, a partir de la cual el giro frena al máximo (Sharp Turn Speed Factor).")]
+        [SerializeField, Range(30f, 180f)] private float sharpTurnAngle = 120f;
 
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
@@ -120,6 +133,10 @@ namespace MedalloCity.Player
             float currentAcceleration = acceleration;
             bool runningJump = currentJumpKind == JumpKind.Running;
 
+            // Verdadero cuando el personaje se mueve "normal" por el piso (sin salto de por medio).
+            // Solo en ese caso se aplican las curvas al correr.
+            bool freeMovement = false;
+
             // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
             // Eso pasa en la flexión previa al despegue, y al aterrizar: siempre durante el
             // respiro (recoveryTimer), y después hasta que la animación de salto llegue a
@@ -149,17 +166,60 @@ namespace MedalloCity.Player
                 // En el aire no se puede ir más rápido que el límite del tipo de salto.
                 targetSpeed = Mathf.Min(targetSpeed, runningJump ? runningJumpMaxSpeed : jumpMaxSpeed);
             }
+            else
+            {
+                freeMovement = grounded;
+            }
 
-            Vector3 targetVelocity = desiredDirection * targetSpeed;
-            horizontalVelocity = Vector3.MoveTowards(
-                horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+            // Curva: por encima de curveMinSpeed la dirección de la carrera gira de forma gradual,
+            // en vez de que la velocidad cambie en línea recta (lo que se ve como un giro brusco).
+            bool arcing = freeMovement
+                && desiredDirection.sqrMagnitude > MinInputSqrMagnitude
+                && horizontalVelocity.magnitude > curveMinSpeed;
+
+            if (arcing)
+            {
+                SteerCurve(desiredDirection, targetSpeed, currentAcceleration);
+            }
+            else
+            {
+                Vector3 targetVelocity = desiredDirection * targetSpeed;
+                horizontalVelocity = Vector3.MoveTowards(
+                    horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+            }
 
             verticalVelocity += gravity * Time.deltaTime;
 
             Vector3 velocity = horizontalVelocity + Vector3.up * verticalVelocity;
             controller.Move(velocity * Time.deltaTime);
 
-            TurnTowards(desiredDirection);
+            // En curva el cuerpo mira hacia donde va de verdad, no hacia donde apunta la palanca.
+            TurnTowards(arcing ? horizontalVelocity : desiredDirection);
+        }
+
+        /// <summary>
+        /// Gira la velocidad hacia la dirección deseada con un límite de grados por segundo (más
+        /// bajo cuanto más rápido se va) y ajusta la rapidez por separado. En un giro cerrado la
+        /// rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
+        /// </summary>
+        private void SteerCurve(Vector3 desiredDirection, float targetSpeed, float currentAcceleration)
+        {
+            float speed = horizontalVelocity.magnitude;
+            float speedT = Mathf.InverseLerp(curveMinSpeed, runSpeed, speed);
+            float turnRate = Mathf.Lerp(turnSpeedDegrees, runTurnSpeedDegrees, speedT);
+
+            float signedAngle = Vector3.SignedAngle(horizontalVelocity, desiredDirection, Vector3.up);
+            float maxStep = turnRate * Time.deltaTime;
+            float step = Mathf.Clamp(signedAngle, -maxStep, maxStep);
+            horizontalVelocity = Quaternion.AngleAxis(step, Vector3.up) * horizontalVelocity;
+
+            float remainingAngle = Vector3.Angle(horizontalVelocity, desiredDirection);
+            float sharpness = Mathf.InverseLerp(CurveBrakeStartAngle, sharpTurnAngle, remainingAngle);
+            float curveSpeed = targetSpeed * Mathf.Clamp01(desiredDirection.magnitude)
+                * Mathf.Lerp(1f, sharpTurnSpeedFactor, sharpness);
+
+            float newSpeed = Mathf.MoveTowards(speed, curveSpeed, currentAcceleration * Time.deltaTime);
+            horizontalVelocity = horizontalVelocity.normalized * newSpeed;
         }
 
         /// <summary>
