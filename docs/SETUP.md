@@ -41,16 +41,16 @@ Requisitos oficiales de Unity 6.3 en Windows: Windows 10 versión 21H1 o más nu
 
 ## 4. Traer el repositorio y subirlo a GitHub (respaldo privado)
 
-1. Descomprime `medellin-open-world.tar.gz` en una carpeta tuya, por ejemplo `C:\Proyectos\`. (Windows 10 y 11 traen `tar`: `tar -xzf medellin-open-world.tar.gz` en PowerShell.)
+1. Descomprime `medallo-city.tar.gz` en una carpeta tuya, por ejemplo `C:\Proyectos\`. (Windows 10 y 11 traen `tar`: `tar -xzf medallo-city.tar.gz` en PowerShell.)
 2. Entra a la carpeta y corrige el autor de los commits iniciales, que tienen un usuario genérico (hazlo antes de subirlos, con tu identidad ya configurada en el paso 1):
    ```
-   cd medellin-open-world
+   cd medallo-city
    git rebase --root --exec "git commit --amend --reset-author --no-edit"
    ```
 3. En GitHub crea un repositorio **privado** vacío (sin README, sin .gitignore, sin licencia) y activa la verificación en dos pasos en tu cuenta.
 4. Conéctalo y súbelo (cambia la URL por la tuya):
    ```
-   git remote add origin https://github.com/TU-USUARIO/medellin-open-world.git
+   git remote add origin https://github.com/TU-USUARIO/medallo-city.git
    git push -u origin main
    ```
 5. Abre la carpeta en VS Code (`code .`) para ver la documentación.
@@ -59,7 +59,7 @@ Requisitos oficiales de Unity 6.3 en Windows: Windows 10 versión 21H1 o más nu
 
 1. En el Hub: **Projects** > **New project**.
 2. Elige la versión 6.3 LTS y una plantilla 3D con URP (en Unity 6 aparece como "Universal 3D"; URP es el render ligero y el que más le conviene a tu equipo, esto es recomendación mía, no sale de las fuentes).
-3. Nombre: `game`. Ubicación: la carpeta `medellin-open-world`.
+3. Nombre: `game`. Ubicación: la carpeta `medallo-city`.
 4. Si el Hub se queja porque `game/` ya existe, crea el proyecto en otra carpeta y mueve su contenido a `game/`, de modo que `Assets`, `Packages` y `ProjectSettings` queden directamente dentro de `game/`.
 5. En Unity: **Edit > Project Settings > Editor** y verifica:
    - **Version Control Mode:** Visible Meta Files.

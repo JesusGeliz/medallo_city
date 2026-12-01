@@ -1,6 +1,6 @@
-# Medellín Open World (título de trabajo)
+# Medallo City
 
-Juego de mundo abierto ambientado en el centro de Medellín, Colombia. Meta de la primera versión: un personaje, una zona pequeña pero fiel a la realidad, y un mundo que se siente vivo.
+Medallo City es un juego de mundo abierto ambientado en el centro de Medellín, Colombia. Meta de la primera versión: un personaje, una zona pequeña pero fiel a la realidad, y un mundo que se siente vivo.
 
 ## Estado
 
