@@ -40,15 +40,15 @@ namespace MedalloCity.Player
         [Tooltip("Salto en el sitio (sin empujar la palanca ni W A S D): segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
         [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
         [Tooltip("Salto hacia adelante (con la palanca o W A S D empujados): igual que Takeoff Delay pero para la animación Forward Jump. Se ajusta probando.")]
-        [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.3f;
+        [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.5f;
         [Tooltip("Respiro mínimo, en segundos, después de aterrizar antes de aceptar otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
         [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
         [Header("Salto: avance horizontal")]
-        [Tooltip("Velocidad máxima horizontal durante la flexión y en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
+        [Tooltip("Velocidad máxima horizontal en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
         [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
-        [Tooltip("Qué tan rápido se frena durante la flexión previa al despegue (m/s por segundo). Más bajo = frena más suave.")]
-        [SerializeField, Min(0f)] private float takeoffBraking = 10f;
+        [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue y mientras termina la animación al aterrizar (m/s por segundo). Más alto = se detiene antes y patina menos.")]
+        [SerializeField, Min(0f)] private float takeoffBraking = 15f;
 
         private CharacterController controller;
         private PlayerAnimationDriver animationDriver;
@@ -97,16 +97,20 @@ namespace MedalloCity.Player
             float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
             float currentAcceleration = acceleration;
 
-            if (takeoffPending || airborneFromJump)
-            {
-                // Saltando no se puede ir más rápido que jumpMaxSpeed.
-                targetSpeed = Mathf.Min(targetSpeed, jumpMaxSpeed);
-            }
+            // Mientras las piernas están quietas (flexión previa al despegue, o animación de
+            // aterrizaje todavía en curso) el cuerpo tampoco avanza: si no, patina.
+            bool holdStill = takeoffPending
+                || (grounded && !airborneFromJump && IsJumpAnimationBusy());
 
-            if (takeoffPending)
+            if (holdStill)
             {
-                // Durante la flexión de rodillas se frena de forma gradual, sin patinar.
+                targetSpeed = 0f;
                 currentAcceleration = takeoffBraking;
+            }
+            else if (airborneFromJump)
+            {
+                // En el aire no se puede ir más rápido que jumpMaxSpeed.
+                targetSpeed = Mathf.Min(targetSpeed, jumpMaxSpeed);
             }
 
             Vector3 targetVelocity = desiredDirection * targetSpeed;
