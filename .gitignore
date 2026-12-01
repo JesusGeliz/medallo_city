@@ -1,0 +1,39 @@
+# --- Secretos (nunca al repositorio) ---
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# --- Sistema operativo / editores ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Python (tools/) ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- Unity (si se elige Unity) ---
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+
+# --- Unreal Engine (si se elige Unreal) ---
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+
+# --- Datos generados (se pueden regenerar con tools/osm-pipeline) ---
+data/osm/processed/
