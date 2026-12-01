@@ -48,20 +48,57 @@ namespace MedalloCity.Player
                 }
 
                 AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
-                bool inTransition = animator.IsInTransition(0);
-                AnimatorStateInfo next = inTransition ? animator.GetNextAnimatorStateInfo(0) : default;
-
-                for (int i = 0; i < jumpStateNames.Length; i++)
+                if (IsJumpState(current))
                 {
-                    string stateName = jumpStateNames[i];
-                    if (current.IsName(stateName) || (inTransition && next.IsName(stateName)))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
 
+                return animator.IsInTransition(0) && IsJumpState(animator.GetNextAnimatorStateInfo(0));
+            }
+        }
+
+        /// <summary>
+        /// Verdadero mientras la animación de salto todavía debe mantener quieto el cuerpo: desde que
+        /// entra al estado de salto hasta que lleva releaseFraction (0 a 1) de su recorrido, o
+        /// empieza a salir hacia otro estado. Después el personaje puede volver a moverse aunque la
+        /// animación siga terminando.
+        /// </summary>
+        public bool JumpAnimationHoldsBody(float releaseFraction)
+        {
+            if (animator == null)
+            {
                 return false;
             }
+
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+            bool inTransition = animator.IsInTransition(0);
+
+            if (inTransition && !IsJumpState(current) && IsJumpState(animator.GetNextAnimatorStateInfo(0)))
+            {
+                // Entrando al salto.
+                return true;
+            }
+
+            if (IsJumpState(current))
+            {
+                // Saliendo del salto: ya se suelta. Si no, se suelta al llegar a releaseFraction.
+                return !inTransition && current.normalizedTime < releaseFraction;
+            }
+
+            return false;
+        }
+
+        private bool IsJumpState(AnimatorStateInfo state)
+        {
+            for (int i = 0; i < jumpStateNames.Length; i++)
+            {
+                if (state.IsName(jumpStateNames[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void Awake()
