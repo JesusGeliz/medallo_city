@@ -38,6 +38,9 @@ namespace MedalloCity.Player
         private Vector3 horizontalVelocity;
         private float verticalVelocity;
 
+        /// <summary>Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).</summary>
+        public event System.Action Jumped;
+
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
         {
@@ -71,6 +74,7 @@ namespace MedalloCity.Player
             if (grounded && GameInput.JumpPressed)
             {
                 verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(gravity));
+                Jumped?.Invoke();
             }
 
             verticalVelocity += gravity * Time.deltaTime;
