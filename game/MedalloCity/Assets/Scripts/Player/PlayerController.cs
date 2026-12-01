@@ -33,10 +33,14 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
         [SerializeField] private float gravity = -20f;
+        [Tooltip("Segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
+        [SerializeField, Min(0f)] private float takeoffDelay = 0.2f;
 
         private CharacterController controller;
         private Vector3 horizontalVelocity;
         private float verticalVelocity;
+        private bool takeoffPending;
+        private float takeoffTimer;
 
         /// <summary>Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).</summary>
         public event System.Action Jumped;
@@ -71,11 +75,7 @@ namespace MedalloCity.Player
             horizontalVelocity = Vector3.MoveTowards(
                 horizontalVelocity, targetVelocity, acceleration * Time.deltaTime);
 
-            if (grounded && GameInput.JumpPressed)
-            {
-                verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(gravity));
-                Jumped?.Invoke();
-            }
+            UpdateJump(grounded);
 
             verticalVelocity += gravity * Time.deltaTime;
 
@@ -83,6 +83,53 @@ namespace MedalloCity.Player
             controller.Move(velocity * Time.deltaTime);
 
             TurnTowards(desiredDirection);
+        }
+
+        /// <summary>
+        /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
+        /// pasado takeoffDelay, el cuerpo recibe el impulso. Así el personaje flexiona
+        /// las rodillas antes de despegar, como en la vida real.
+        /// </summary>
+        private void UpdateJump(bool grounded)
+        {
+            if (!takeoffPending)
+            {
+                if (grounded && GameInput.JumpPressed)
+                {
+                    Jumped?.Invoke();
+
+                    if (takeoffDelay <= 0f)
+                    {
+                        Launch();
+                    }
+                    else
+                    {
+                        takeoffPending = true;
+                        takeoffTimer = takeoffDelay;
+                    }
+                }
+
+                return;
+            }
+
+            if (!grounded)
+            {
+                // Se cayó o lo sacaron del piso durante la flexión: se cancela el despegue.
+                takeoffPending = false;
+                return;
+            }
+
+            takeoffTimer -= Time.deltaTime;
+            if (takeoffTimer <= 0f)
+            {
+                takeoffPending = false;
+                Launch();
+            }
+        }
+
+        private void Launch()
+        {
+            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(gravity));
         }
 
         /// <summary>Dirección horizontal deseada, relativa a la cámara, con magnitud entre 0 y 1.</summary>
