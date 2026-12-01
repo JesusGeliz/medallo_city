@@ -82,10 +82,10 @@ namespace MedalloCity.Player
         [SerializeField, Range(90f, 180f)] private float turnAroundAngle = 140f;
         [Tooltip("Solo se usa si el Animator no tiene el estado Running Turn 180: duración del giro en segundos. Normalmente el giro dura lo que dura la animación.")]
         [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
-        [Tooltip("Parte de la animación del giro (0 a 1) en la que el cuerpo empieza a girar. Más bajo = empieza a girar antes.")]
-        [SerializeField, Range(0f, 1f)] private float turnRotationStart = 0.1f;
-        [Tooltip("Parte de la animación del giro (0 a 1) en la que el cuerpo termina de girar. Más alto = el giro es más lento y dura más.")]
-        [SerializeField, Range(0f, 1f)] private float turnRotationEnd = 0.85f;
+        [Tooltip("Segundos desde que empieza el giro hasta que el cuerpo empieza a girar.")]
+        [SerializeField, Min(0f)] private float turnRotationDelay = 0.05f;
+        [Tooltip("Segundos que tarda el cuerpo en dar la vuelta completa. Más alto = giro más lento. La animación dura unos 0.67 s.")]
+        [SerializeField, Min(0.05f)] private float turnRotationDuration = 0.5f;
         [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro, hasta paso de caminar (m/s por segundo). Durante la vuelta avanza caminando hacia donde mira.")]
         [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
         [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
@@ -342,11 +342,12 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Durante el giro de 180 el cuerpo gira hacia la dirección que se empujó al empezar, entre
-        /// turnRotationStart y turnRotationEnd del avance real del clip (medido con el Animator, no con
-        /// tiempos fijos). A la vez frena hasta paso de caminar y avanza hacia donde mira, así los pasos
-        /// caminando ocurren durante la vuelta y al terminar ya va caminando hacia el otro lado; desde
-        /// ahí el movimiento normal lo acelera poco a poco hasta correr (runAcceleration).
+        /// Durante el giro de 180 el cuerpo gira hacia la dirección que se empujó al empezar, con un reloj
+        /// propio que arranca en el instante del trigger (turnRotationDelay y turnRotationDuration). No se
+        /// usa el avance del clip porque vale 0 mientras el Animator mezcla la entrada y luego salta.
+        /// A la vez frena hasta paso de caminar y avanza hacia donde mira, así los pasos caminando
+        /// ocurren durante la vuelta y al terminar ya va caminando hacia el otro lado; desde ahí el
+        /// movimiento normal lo acelera poco a poco hasta correr (runAcceleration).
         /// El giro termina cuando el Animator sale del estado Running Turn 180.
         /// Si el Animator no tiene ese estado, se usa un tiempo fijo (Turn Around Duration).
         /// </summary>
@@ -354,20 +355,18 @@ namespace MedalloCity.Player
         {
             turnElapsed += Time.deltaTime;
 
-            float progress;
             bool finished;
             if (animationDriver != null && animationDriver.HasTurnState)
             {
-                progress = animationDriver.TurnNormalizedTime;
                 finished = turnElapsed > TurnEntryGrace && !animationDriver.TurnAnimationActive;
             }
             else
             {
-                progress = Mathf.Clamp01(turnElapsed / turnAroundDuration);
                 finished = turnElapsed >= turnAroundDuration;
             }
 
-            float rotationT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(turnRotationStart, turnRotationEnd, progress));
+            float rotationT = Mathf.SmoothStep(
+                0f, 1f, Mathf.InverseLerp(turnRotationDelay, turnRotationDelay + turnRotationDuration, turnElapsed));
             transform.rotation = Quaternion.Euler(0f, turnStartYaw + turnYawDelta * rotationT, 0f);
 
             // Si se suelta la palanca durante el giro, se frena del todo; si no, camina hacia donde mira.
