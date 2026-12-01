@@ -1,6 +1,6 @@
 # 0001. Motor de juego
 
-Estado: **Propuesta, pendiente de decisión**
+Estado: **Aceptada** (2026-11-30)
 Fecha: 2026-11-30
 
 ## Contexto
@@ -30,7 +30,20 @@ Mundo abierto con una ciudad real (centro de Medellín), creado inicialmente por
 
 ## Decisión
 
-Pendiente. Hacer un prototipo corto de la fase 1 en el motor candidato antes de confirmar.
+**Unity 6.3 LTS con C#**, editor de código Visual Studio Code, para la fase 1.
+
+Motivos:
+- El computador de desarrollo es un portátil HP Victus con Core i5, GTX 1650 y 8 GB de RAM. Unity 6.3 recomienda 8 GB de RAM; Unreal Engine 5 está pensado para equipos más potentes (apreciación nuestra, no cifra oficial).
+- C# es más amigable que C++ y tiene muchos tutoriales gratuitos.
+- La fase 1 usa gráficos simples y pocas cuadras, lo que encaja con Unity en este equipo.
+
+Consecuencias:
+- El streaming del mundo abierto lo armamos nosotros desde el principio: el mapa se divide en trozos (por cuadras) que se cargan según la cercanía del personaje.
+- Con 8 GB de RAM el margen es justo: escenas pequeñas y vigilar el rendimiento desde la fase 1.
+- Reconsiderar el motor si se amplía el equipo (16 GB de RAM o más) y el proyecto pide gráficos más ambiciosos.
+- Vigilar los umbrales de la licencia Personal de Unity (US$200.000 de ingresos y financiación anuales).
+
+Plan de verificación: crear el proyecto en `game/` siguiendo `docs/SETUP.md` y medir el rendimiento del prototipo de la fase 1.
 
 ## Fuentes
 

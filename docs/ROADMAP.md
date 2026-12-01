@@ -3,9 +3,11 @@
 Principio: validar primero, escalar después. Cada fase termina con algo jugable y con criterios claros para pasar a la siguiente. Los prototipos se pueden descartar sin culpa.
 
 ## Fase 0: Decisiones base
-- [ ] Elegir motor (`docs/decisions/0001-motor-de-juego.md`).
-- [ ] Crear el proyecto del motor dentro de `game/`.
-- [ ] Verificar que Git LFS funciona con un archivo grande de prueba.
+- [x] Elegir motor: Unity 6.3 LTS con C# (`docs/decisions/0001-motor-de-juego.md`).
+- [ ] Instalar el entorno siguiendo `docs/SETUP.md`.
+- [ ] Crear el proyecto de Unity dentro de `game/`.
+- [ ] Verificar que Git LFS funciona con un archivo de prueba.
+- [ ] Subir el repositorio a GitHub (privado).
 
 ## Fase 1: Prototipo (mapa gris)
 - [ ] Personaje básico: caminar, correr, saltar, cámara.

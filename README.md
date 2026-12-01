@@ -4,7 +4,7 @@ Juego de mundo abierto ambientado en el centro de Medellín, Colombia. Meta de l
 
 ## Estado
 
-Fase actual: **Pre-producción**. Todavía no hay motor elegido (ver `docs/decisions/0001-motor-de-juego.md`).
+Fase actual: **Pre-producción**. Motor: Unity 6.3 LTS con C# (ver `docs/decisions/0001-motor-de-juego.md`). Para instalar el entorno, empieza por `docs/SETUP.md`.
 
 ## Estructura
 
@@ -19,6 +19,7 @@ Fase actual: **Pre-producción**. Todavía no hay motor elegido (ver `docs/decis
 
 ## Documentos clave
 
+- `docs/SETUP.md`: instalación del entorno (Unity, VS Code, Git, GitHub) paso a paso.
 - `docs/ROADMAP.md`: fases del proyecto y criterios para pasar de una a otra.
 - `docs/CONTRIBUTING.md`: reglas de trabajo con Git, commits y calidad de código.
 - `SECURITY.md`: cómo se protege el proyecto.
@@ -27,6 +28,7 @@ Fase actual: **Pre-producción**. Todavía no hay motor elegido (ver `docs/decis
 ## Requisitos para trabajar
 
 - Git y Git LFS (`git lfs install` una sola vez por máquina, antes del primer commit con archivos grandes).
+- Unity Hub con Unity 6.3 LTS y Visual Studio Code con la extensión de Unity (detalles en `docs/SETUP.md`).
 
 ## Licencia
 
