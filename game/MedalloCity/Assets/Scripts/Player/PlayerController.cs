@@ -39,10 +39,11 @@ namespace MedalloCity.Player
         [SerializeField] private float gravity = -20f;
         [Tooltip("Segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
         [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
-        [Tooltip("Segundos después de aterrizar en los que todavía no se acepta otro salto (dejar terminar la animación).")]
-        [SerializeField, Min(0f)] private float jumpRecovery = 0.25f;
+        [Tooltip("Respiro mínimo, en segundos, después de aterrizar antes de aceptar otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
+        [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
         private CharacterController controller;
+        private PlayerAnimationDriver animationDriver;
         private Vector3 horizontalVelocity;
         private float verticalVelocity;
         private bool takeoffPending;
@@ -63,6 +64,7 @@ namespace MedalloCity.Player
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            animationDriver = GetComponent<PlayerAnimationDriver>();
 
             if (cameraTransform == null && Camera.main != null)
             {
@@ -98,8 +100,9 @@ namespace MedalloCity.Player
         /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
         /// pasado takeoffDelay, el cuerpo recibe el impulso. Así el personaje flexiona
         /// las rodillas antes de despegar, como en la vida real.
-        /// Mientras hay un salto en curso (flexión, aire y respiro al aterrizar) las
-        /// pulsaciones extra se ignoran, para que la animación y el cuerpo no se desincronicen.
+        /// Un salto nuevo solo se acepta cuando el anterior terminó por completo: el cuerpo ya
+        /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
+        /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
         /// </summary>
         private void UpdateJump(bool grounded)
         {
@@ -122,7 +125,7 @@ namespace MedalloCity.Player
 
             if (!takeoffPending)
             {
-                if (grounded && recoveryTimer <= 0f && GameInput.JumpPressed)
+                if (grounded && recoveryTimer <= 0f && !IsJumpAnimationBusy() && GameInput.JumpPressed)
                 {
                     Jumped?.Invoke();
 
@@ -153,6 +156,11 @@ namespace MedalloCity.Player
                 takeoffPending = false;
                 Launch();
             }
+        }
+
+        private bool IsJumpAnimationBusy()
+        {
+            return animationDriver != null && animationDriver.JumpAnimationBusy;
         }
 
         private void Launch()
