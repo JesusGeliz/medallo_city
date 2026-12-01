@@ -22,8 +22,8 @@ namespace MedalloCity.Player
         [SerializeField] private Transform cameraTransform;
 
         [Header("Movimiento (metros por segundo)")]
-        [SerializeField, Min(0f)] private float walkSpeed = 4f;
-        [SerializeField, Min(0f)] private float runSpeed = 8f;
+        [SerializeField, Min(0f)] private float walkSpeed = 1.5f;
+        [SerializeField, Min(0f)] private float runSpeed = 4f;
         [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca.")]
         [SerializeField, Min(0f)] private float acceleration = 40f;
         [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
