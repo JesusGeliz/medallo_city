@@ -37,8 +37,10 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
         [SerializeField] private float gravity = -20f;
-        [Tooltip("Segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
+        [Tooltip("Salto en el sitio (sin empujar la palanca ni W A S D): segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
         [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
+        [Tooltip("Salto hacia adelante (con la palanca o W A S D empujados): igual que Takeoff Delay pero para la animación Forward Jump. Se ajusta probando.")]
+        [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.3f;
         [Tooltip("Respiro mínimo, en segundos, después de aterrizar antes de aceptar otro salto. Además, nunca se acepta otro salto mientras la animación de salto siga activa.")]
         [SerializeField, Min(0f)] private float jumpRecovery = 0.1f;
 
@@ -58,8 +60,11 @@ namespace MedalloCity.Player
         private float airborneTime;
         private float recoveryTimer;
 
-        /// <summary>Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).</summary>
-        public event System.Action Jumped;
+        /// <summary>
+        /// Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).
+        /// El valor es verdadero si es un salto hacia adelante (había intención de moverse al pulsar).
+        /// </summary>
+        public event System.Action<bool> Jumped;
 
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
@@ -118,8 +123,9 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// El salto tiene dos tiempos: al pulsar se avisa a la animación (Jumped) y,
-        /// pasado takeoffDelay, el cuerpo recibe el impulso. Así el personaje flexiona
-        /// las rodillas antes de despegar, como en la vida real.
+        /// pasado el retraso de despegue, el cuerpo recibe el impulso. Así el personaje flexiona
+        /// las rodillas antes de despegar, como en la vida real. El retraso depende del tipo de
+        /// salto: en el sitio (takeoffDelay) o hacia adelante (forwardTakeoffDelay).
         /// Un salto nuevo solo se acepta cuando el anterior terminó por completo: el cuerpo ya
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
@@ -147,16 +153,19 @@ namespace MedalloCity.Player
             {
                 if (grounded && recoveryTimer <= 0f && !IsJumpAnimationBusy() && GameInput.JumpPressed)
                 {
-                    Jumped?.Invoke();
+                    bool forward = GameInput.Move.sqrMagnitude > MinInputSqrMagnitude;
+                    float delay = forward ? forwardTakeoffDelay : takeoffDelay;
 
-                    if (takeoffDelay <= 0f)
+                    Jumped?.Invoke(forward);
+
+                    if (delay <= 0f)
                     {
                         Launch();
                     }
                     else
                     {
                         takeoffPending = true;
-                        takeoffTimer = takeoffDelay;
+                        takeoffTimer = delay;
                     }
                 }
 
