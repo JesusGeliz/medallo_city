@@ -78,10 +78,8 @@ namespace MedalloCity.Player
         [SerializeField, Range(90f, 180f)] private float turnAroundAngle = 140f;
         [Tooltip("Solo se usa si el Animator no tiene el estado Running Turn 180: duración del giro en segundos. Normalmente el giro dura lo que dura la animación.")]
         [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
-        [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro (m/s por segundo).")]
+        [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro, hasta paso de caminar (m/s por segundo). Durante la vuelta avanza caminando hacia donde mira.")]
         [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
-        [Tooltip("Parte de la animación del giro (0 a 1) en la que el cuerpo vuelve a arrancar hacia el otro lado, a paso de caminar. Después acelera hasta correr con Run Acceleration.")]
-        [SerializeField, Range(0f, 1f)] private float turnLaunchStart = 0.7f;
         [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
         [SerializeField, Min(0f)] private float turnAroundCooldown = 0.4f;
 
@@ -327,10 +325,10 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Durante el giro de 180 el cuerpo frena, gira exactamente lo que gira la animación (se lee del
-        /// clip, no se inventa con tiempos) y, cuando la animación va en su parte final, vuelve a arrancar
-        /// hacia el otro lado a paso de caminar. Al terminar el giro, el movimiento normal lo acelera
-        /// poco a poco hasta correr (runAcceleration), como al empezar a correr desde quieto.
+        /// Durante el giro de 180 el cuerpo gira exactamente lo que gira la animación (se lee del clip,
+        /// no se inventa con tiempos) y, a la vez, frena hasta paso de caminar y avanza hacia donde mira.
+        /// Así los pasos caminando ocurren durante la vuelta, y al terminar ya va caminando hacia el otro
+        /// lado; desde ahí el movimiento normal lo acelera poco a poco hasta correr (runAcceleration).
         /// El giro termina cuando el Animator sale del estado Running Turn 180.
         /// Si el Animator no tiene ese estado, se usa un tiempo fijo (Turn Around Duration).
         /// </summary>
@@ -338,35 +336,28 @@ namespace MedalloCity.Player
         {
             turnElapsed += Time.deltaTime;
 
-            bool followsAnimation = animationDriver != null && animationDriver.HasTurnState;
-            float progress;
             bool finished;
-
-            if (followsAnimation)
+            if (animationDriver != null && animationDriver.HasTurnState)
             {
                 float yawDelta = animationDriver.RootYawDelta;
                 transform.rotation = Quaternion.Euler(0f, yawDelta, 0f) * transform.rotation;
-
-                progress = animationDriver.TurnNormalizedTime;
                 finished = turnElapsed > TurnEntryGrace && !animationDriver.TurnAnimationActive;
             }
             else
             {
-                progress = Mathf.Clamp01(turnElapsed / turnAroundDuration);
                 finished = turnElapsed >= turnAroundDuration;
             }
 
+            // Si se suelta la palanca durante el giro, se frena del todo; si no, camina hacia donde mira.
             Vector3 targetVelocity = Vector3.zero;
-            float currentAcceleration = turnAroundBraking;
-            if (progress >= turnLaunchStart)
+            if (desiredDirection.sqrMagnitude > MinInputSqrMagnitude)
             {
-                // Sale caminando hacia el otro lado: uno o dos pasos y luego acelera hasta correr.
-                targetVelocity = desiredDirection * walkSpeed;
-                currentAcceleration = acceleration;
+                Vector3 facing = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+                targetVelocity = facing * walkSpeed;
             }
 
             horizontalVelocity = Vector3.MoveTowards(
-                horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+                horizontalVelocity, targetVelocity, turnAroundBraking * Time.deltaTime);
 
             verticalVelocity += gravity * Time.deltaTime;
             controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
