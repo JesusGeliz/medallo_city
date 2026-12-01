@@ -24,6 +24,16 @@ namespace MedalloCity.Core
         private const float KeyboardLookPixelsPerSecond = 900f;
         private const float GamepadLookPixelsPerSecond = 1100f;
 
+        // Correr con el control: se empieza al empujar la palanca izquierda hasta este punto (0 a 1)
+        // y se deja de correr al soltarla por debajo del segundo valor. La diferencia entre los dos
+        // evita que parpadee entre caminar y correr cuando la palanca queda justo en el límite.
+        private const float StickRunEnter = 0.9f;
+        private const float StickRunExit = 0.75f;
+
+#if ENABLE_INPUT_SYSTEM
+        private static bool stickRunning;
+#endif
+
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
         /// <remarks>Teclas W A S D o palanca izquierda del control.</remarks>
         public static Vector2 Move
@@ -110,8 +120,8 @@ namespace MedalloCity.Core
         }
 
         /// <summary>
-        /// Verdadero mientras se mantiene la tecla de correr: Shift izquierdo, o el botón de abajo del control
-        /// (A en Xbox, Cruz en PlayStation).
+        /// Verdadero mientras se corre: Shift izquierdo en el teclado, o la palanca izquierda del control
+        /// empujada a fondo (a medias camina, a fondo corre).
         /// </summary>
         public static bool Run
         {
@@ -121,8 +131,11 @@ namespace MedalloCity.Core
                 Keyboard keyboard = Keyboard.current;
                 Gamepad gamepad = Gamepad.current;
                 bool keyboardRun = keyboard != null && keyboard.leftShiftKey.isPressed;
-                bool gamepadRun = gamepad != null && gamepad.buttonSouth.isPressed;
-                return keyboardRun || gamepadRun;
+
+                float stickMagnitude = gamepad == null ? 0f : gamepad.leftStick.ReadValue().magnitude;
+                stickRunning = stickMagnitude >= (stickRunning ? StickRunExit : StickRunEnter);
+
+                return keyboardRun || stickRunning;
 #elif ENABLE_LEGACY_INPUT_MANAGER
                 return Input.GetKey(KeyCode.LeftShift);
 #else
