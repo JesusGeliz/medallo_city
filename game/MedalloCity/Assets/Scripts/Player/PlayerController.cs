@@ -34,6 +34,10 @@ namespace MedalloCity.Player
         // el cuadro del despegue (todavía "en el piso") con un aterrizaje.
         private const float MinAirTimeBeforeLanding = 0.1f;
 
+        // Velocidad (m/s) por encima de la cual el personaje describe curvas al cambiar de dirección.
+        // Por debajo (arrancando de quieto o casi quieto) la velocidad cambia en línea recta.
+        private const float CurveMinSpeed = 0.3f;
+
         // Diferencia de ángulo (grados) por debajo de la cual un giro no frena nada.
         private const float CurveBrakeStartAngle = 20f;
 
@@ -58,15 +62,15 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float acceleration = 40f;
         [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180.")]
         [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
-        [Tooltip("Qué tan rápido gira hacia donde se mueve (grados por segundo).")]
+        [Tooltip("Qué tan rápido gira el cuerpo hacia donde va o hacia donde apunta la palanca (grados por segundo). En curvas el cuerpo sigue a la dirección de avance con esta rapidez.")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
 
-        [Header("Curvas al correr")]
-        [Tooltip("Por encima de esta velocidad (m/s) el personaje describe curvas en vez de girar sobre su sitio.")]
-        [SerializeField, Min(0f)] private float curveMinSpeed = 2.5f;
-        [Tooltip("Qué tan rápido gira la dirección de la carrera a máxima velocidad (grados por segundo). Más bajo = curvas más abiertas. A menos velocidad gira más rápido, hasta Turn Speed Degrees.")]
+        [Header("Curvas (caminando y corriendo)")]
+        [Tooltip("Caminando: qué tan rápido gira la dirección de avance al cambiar de lado (grados por segundo). Más bajo = curva más abierta y más pasos; más alto = curva más cerrada. Con 150 y paso de caminar, dar la vuelta completa son unos 2 o 3 pasos.")]
+        [SerializeField, Min(1f)] private float walkCurveTurnDegrees = 150f;
+        [Tooltip("Qué tan rápido gira la dirección de la carrera a máxima velocidad (grados por segundo). Más bajo = curvas más abiertas. Entre caminar y correr se mezcla con Walk Curve Turn Degrees.")]
         [SerializeField, Min(1f)] private float runTurnSpeedDegrees = 200f;
-        [Tooltip("En un giro muy cerrado la velocidad baja a esta fracción (0 a 1) de la deseada: el personaje frena, gira y vuelve a acelerar al salir de la curva. 1 = no frena.")]
+        [Tooltip("Solo corriendo: en un giro muy cerrado la velocidad baja a esta fracción (0 a 1) de la deseada: el personaje frena, gira y vuelve a acelerar al salir de la curva. 1 = no frena. Caminando no frena.")]
         [SerializeField, Range(0f, 1f)] private float sharpTurnSpeedFactor = 0.4f;
         [Tooltip("Diferencia de ángulo (grados) entre hacia dónde va y hacia dónde quiere ir, a partir de la cual el giro frena al máximo (Sharp Turn Speed Factor).")]
         [SerializeField, Range(30f, 180f)] private float sharpTurnAngle = 120f;
@@ -187,7 +191,7 @@ namespace MedalloCity.Player
             bool runningJump = currentJumpKind == JumpKind.Running;
 
             // Verdadero cuando el personaje se mueve "normal" por el piso (sin salto de por medio).
-            // Solo en ese caso se aplican las curvas al correr y el arranque gradual.
+            // Solo en ese caso se aplican las curvas y el arranque gradual.
             bool freeMovement = false;
 
             // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
@@ -229,11 +233,11 @@ namespace MedalloCity.Player
                 }
             }
 
-            // Curva: por encima de curveMinSpeed la dirección de la carrera gira de forma gradual,
-            // en vez de que la velocidad cambie en línea recta (lo que se ve como un giro brusco).
+            // Curva: la dirección de avance gira de forma gradual (caminando o corriendo), en vez de que
+            // la velocidad cambie en línea recta, que se ve como un giro resbalando.
             bool arcing = freeMovement
                 && desiredDirection.sqrMagnitude > MinInputSqrMagnitude
-                && horizontalVelocity.magnitude > curveMinSpeed;
+                && horizontalVelocity.magnitude > CurveMinSpeed;
 
             if (arcing)
             {
@@ -272,25 +276,29 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Gira la velocidad hacia la dirección deseada con un límite de grados por segundo (más
-        /// bajo cuanto más rápido se va) y ajusta la rapidez por separado. En un giro cerrado la
-        /// rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
+        /// Gira la velocidad hacia la dirección deseada con un límite de grados por segundo (el de
+        /// caminar o el de correr, mezclados según la velocidad) y ajusta la rapidez por separado.
+        /// Caminando la rapidez no baja: da una curva cerrada con unos pasos. Corriendo, en un giro
+        /// cerrado la rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
         /// </summary>
         private void SteerCurve(Vector3 desiredDirection, float targetSpeed, float currentAcceleration)
         {
             float speed = horizontalVelocity.magnitude;
-            float speedT = Mathf.InverseLerp(curveMinSpeed, runSpeed, speed);
-            float turnRate = Mathf.Lerp(turnSpeedDegrees, runTurnSpeedDegrees, speedT);
+            float speedT = Mathf.InverseLerp(walkSpeed, runSpeed, speed);
+            float turnRate = Mathf.Lerp(walkCurveTurnDegrees, runTurnSpeedDegrees, speedT);
 
             float signedAngle = Vector3.SignedAngle(horizontalVelocity, desiredDirection, Vector3.up);
             float maxStep = turnRate * Time.deltaTime;
             float step = Mathf.Clamp(signedAngle, -maxStep, maxStep);
             horizontalVelocity = Quaternion.AngleAxis(step, Vector3.up) * horizontalVelocity;
 
-            float remainingAngle = Vector3.Angle(horizontalVelocity, desiredDirection);
-            float sharpness = Mathf.InverseLerp(CurveBrakeStartAngle, sharpTurnAngle, remainingAngle);
-            float curveSpeed = targetSpeed * Mathf.Clamp01(desiredDirection.magnitude)
-                * Mathf.Lerp(1f, sharpTurnSpeedFactor, sharpness);
+            float curveSpeed = targetSpeed * Mathf.Clamp01(desiredDirection.magnitude);
+            if (targetSpeed > walkSpeed + SpeedEpsilon)
+            {
+                float remainingAngle = Vector3.Angle(horizontalVelocity, desiredDirection);
+                float sharpness = Mathf.InverseLerp(CurveBrakeStartAngle, sharpTurnAngle, remainingAngle);
+                curveSpeed *= Mathf.Lerp(1f, sharpTurnSpeedFactor, sharpness);
+            }
 
             // Frenar en el giro es rápido; volver a acelerar al salir de la curva usa la aceleración recibida.
             float rate = curveSpeed < speed ? Mathf.Max(currentAcceleration, acceleration) : currentAcceleration;
