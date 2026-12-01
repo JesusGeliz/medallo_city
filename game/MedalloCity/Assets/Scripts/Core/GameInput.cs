@@ -30,6 +30,11 @@ namespace MedalloCity.Core
         // clic de la palanca (ver Run).
         private const float StickWalkMin = 0.3f;
 
+#if ENABLE_INPUT_SYSTEM
+        // Verdadero desde que se hace clic en la palanca izquierda hasta que se suelta la palanca.
+        private static bool gamepadRunning;
+#endif
+
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
         /// <remarks>
         /// Teclas W A S D o palanca izquierda del control. Con la palanca, la magnitud es 0 o 1
@@ -123,9 +128,9 @@ namespace MedalloCity.Core
         }
 
         /// <summary>
-        /// Verdadero mientras se mantiene la acción de correr: Shift izquierdo en el teclado, o el clic de la
-        /// palanra izquierda del control (L3 en Xbox y PlayStation) mientras se empuja para moverse.
-        /// No alterna: al soltar el clic vuelve a caminar.
+        /// Verdadero mientras se corre. Teclado: se mantiene Shift izquierdo. Control: un solo clic en la
+        /// palanca izquierda (L3 en Xbox y PlayStation) mientras se empuja para moverse empieza a correr,
+        /// y se sigue corriendo hasta soltar la palanca.
         /// </summary>
         public static bool Run
         {
@@ -135,8 +140,25 @@ namespace MedalloCity.Core
                 Keyboard keyboard = Keyboard.current;
                 Gamepad gamepad = Gamepad.current;
                 bool keyboardRun = keyboard != null && keyboard.leftShiftKey.isPressed;
-                bool gamepadRun = gamepad != null && gamepad.leftStickButton.isPressed;
-                return keyboardRun || gamepadRun;
+
+                if (gamepad == null)
+                {
+                    gamepadRunning = false;
+                }
+                else
+                {
+                    bool stickMoving = gamepad.leftStick.ReadValue().magnitude >= StickWalkMin;
+                    if (!stickMoving)
+                    {
+                        gamepadRunning = false;
+                    }
+                    else if (gamepad.leftStickButton.wasPressedThisFrame)
+                    {
+                        gamepadRunning = true;
+                    }
+                }
+
+                return keyboardRun || gamepadRunning;
 #elif ENABLE_LEGACY_INPUT_MANAGER
                 return Input.GetKey(KeyCode.LeftShift);
 #else
