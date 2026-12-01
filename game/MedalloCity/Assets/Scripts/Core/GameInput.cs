@@ -35,7 +35,8 @@ namespace MedalloCity.Core
         private const float StickRunReleaseGrace = 0.25f;
 
 #if ENABLE_INPUT_SYSTEM
-        // Verdadero desde que se hace clic en la palanca izquierda hasta que se suelta la palanca.
+        // Verdadero desde que se hace clic en la palanca izquierda hasta que se suelta la palanca
+        // o se vuelve a hacer clic.
         private static bool gamepadRunning;
 
         // Última vez que la palanca izquierda estuvo empujada.
@@ -135,10 +136,10 @@ namespace MedalloCity.Core
         }
 
         /// <summary>
-        /// Verdadero mientras se corre. Teclado: se mantiene Shift izquierdo. Control: un solo clic en la
-        /// palanca izquierda (L3 en Xbox y PlayStation) mientras se empuja para moverse empieza a correr,
-        /// y se sigue corriendo hasta soltar la palanca. Cambiar de dirección de golpe, aunque la palanca
-        /// cruce el centro un instante, no corta la carrera.
+        /// Verdadero mientras se corre. Teclado: se mantiene Shift izquierdo. Control: un clic en la
+        /// palanca izquierda (L3 en Xbox y PlayStation) mientras se empuja para moverse empieza a correr;
+        /// se deja de correr al soltar la palanca o al hacer clic otra vez. Cambiar de dirección de golpe,
+        /// aunque la palanca cruce el centro un instante, no corta la carrera.
         /// </summary>
         public static bool Run
         {
@@ -161,7 +162,7 @@ namespace MedalloCity.Core
                         lastStickMovingTime = Time.unscaledTime;
                         if (gamepad.leftStickButton.wasPressedThisFrame)
                         {
-                            gamepadRunning = true;
+                            gamepadRunning = !gamepadRunning;
                         }
                     }
                     else if (Time.unscaledTime - lastStickMovingTime > StickRunReleaseGrace)
