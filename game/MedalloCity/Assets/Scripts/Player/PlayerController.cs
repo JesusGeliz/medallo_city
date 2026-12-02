@@ -41,6 +41,14 @@ namespace MedalloCity.Player
         // Diferencia de ángulo (grados) por debajo de la cual un giro no frena nada.
         private const float CurveBrakeStartAngle = 20f;
 
+        // Cuando la palanca apunta casi al lado contrario de la dirección de avance (diferencia mayor que
+        // este ángulo), el sentido de giro (izquierda o derecha) se fija y no cambia hasta que la
+        // diferencia baje de CurveTurnReleaseAngle. Cerca de 180 grados el sentido real cambia por
+        // variaciones mínimas de la palanca, y sin esto la dirección de avance gira un cuadro a un lado
+        // y al siguiente al otro, sin llegar a dar la vuelta.
+        private const float CurveTurnLockAngle = 135f;
+        private const float CurveTurnReleaseAngle = 90f;
+
         // Margen (m/s) para comparar velocidades sin que un redondeo cambie el resultado.
         private const float SpeedEpsilon = 0.01f;
 
@@ -133,6 +141,7 @@ namespace MedalloCity.Player
         private float turnStartYaw;
         private float turnYawDelta;
         private float turnCooldownTimer;
+        private float curveTurnSign;
 
         /// <summary>
         /// Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).
@@ -187,6 +196,7 @@ namespace MedalloCity.Player
 
             if (turningAround)
             {
+                curveTurnSign = 0f;
                 UpdateTurnAround(grounded, desiredDirection);
                 return;
             }
@@ -250,6 +260,7 @@ namespace MedalloCity.Player
             }
             else
             {
+                curveTurnSign = 0f;
                 Vector3 targetVelocity = desiredDirection * targetSpeed;
                 horizontalVelocity = Vector3.MoveTowards(
                     horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
@@ -285,6 +296,8 @@ namespace MedalloCity.Player
         /// caminar o el de correr, mezclados según la velocidad) y ajusta la rapidez por separado.
         /// Caminando la rapidez no baja: da una curva cerrada con unos pasos. Corriendo, en un giro
         /// cerrado la rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
+        /// Si la palanca apunta casi al lado contrario, el sentido de giro se fija (curveTurnSign) para
+        /// que no cambie de un cuadro a otro.
         /// </summary>
         private void SteerCurve(Vector3 desiredDirection, float targetSpeed, float currentAcceleration)
         {
@@ -293,6 +306,22 @@ namespace MedalloCity.Player
             float turnRate = Mathf.Lerp(walkCurveTurnDegrees, runTurnSpeedDegrees, speedT);
 
             float signedAngle = Vector3.SignedAngle(horizontalVelocity, desiredDirection, Vector3.up);
+            float absAngle = Mathf.Abs(signedAngle);
+
+            if (absAngle >= CurveTurnLockAngle)
+            {
+                if (curveTurnSign == 0f)
+                {
+                    curveTurnSign = signedAngle >= 0f ? 1f : -1f;
+                }
+
+                signedAngle = curveTurnSign * absAngle;
+            }
+            else if (absAngle < CurveTurnReleaseAngle)
+            {
+                curveTurnSign = 0f;
+            }
+
             float maxStep = turnRate * Time.deltaTime;
             float step = Mathf.Clamp(signedAngle, -maxStep, maxStep);
             horizontalVelocity = Quaternion.AngleAxis(step, Vector3.up) * horizontalVelocity;
