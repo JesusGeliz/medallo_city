@@ -107,7 +107,9 @@ namespace MedalloCity.Player
         [Header("Agacharse")]
         [Tooltip("Velocidad (m/s) al caminar agachado. El clip Crouched Walking del Animator está en 1, así que con 1 los pasos coinciden con el avance.")]
         [SerializeField, Min(0f)] private float crouchSpeed = 1f;
-        [Tooltip("Altura del cuerpo agachado (colisión) como fracción de la altura de pie. Más bajo = cabe por sitios más bajos.")]
+        [Tooltip("Si está marcada, el cuerpo de colisión se achica al agacharse (cabe bajo techos bajos y se comprueba techo al levantarse). En las pruebas, Unity reacomoda entonces la raíz de Player unos 10 cm y la cámara da un salto. Desmarcada: el cuerpo no cambia de tamaño y la cámara no salta.")]
+        [SerializeField] private bool shrinkColliderWhenCrouching;
+        [Tooltip("Solo si Shrink Collider When Crouching está marcada: altura del cuerpo agachado (colisión) como fracción de la altura de pie.")]
         [SerializeField, Range(0.4f, 0.9f)] private float crouchHeightFraction = 0.65f;
         [Tooltip("Velocidad (m/s) por debajo de la cual, al pulsar agacharse, se agacha. Si se va más rápido, primero frena poco a poco y luego se agacha.")]
         [SerializeField, Min(0f)] private float crouchStartMaxSpeed = 2f;
@@ -320,7 +322,8 @@ namespace MedalloCity.Player
         /// <summary>
         /// Agacharse: un toque agacha y otro levanta. Si se pide agacharse yendo rápido, primero frena
         /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
-        /// un salto o el giro de 180. Para levantarse tiene que haber espacio libre encima.
+        /// un salto o el giro de 180. Si el cuerpo de colisión se achica (shrinkColliderWhenCrouching), para
+        /// levantarse tiene que haber espacio libre encima.
         /// Agachado, si se empuja la palanca y se pide correr (runAmount mayor que 0), el personaje se
         /// levanta solo y arranca con la aceleración gradual de correr.
         /// </summary>
@@ -394,24 +397,32 @@ namespace MedalloCity.Player
 
             crouching = value;
 
-            // El cuerpo se achica manteniendo los pies en el mismo sitio.
-            float newHeight = value ? standingHeight * crouchHeightFraction : standingHeight;
-            controller.height = newHeight;
-            controller.center = new Vector3(
-                standingCenter.x,
-                standingCenter.y - standingHeight * 0.5f + newHeight * 0.5f,
-                standingCenter.z);
+            if (shrinkColliderWhenCrouching)
+            {
+                // El cuerpo se achica manteniendo los pies en el mismo sitio.
+                float newHeight = value ? standingHeight * crouchHeightFraction : standingHeight;
+                controller.height = newHeight;
+                controller.center = new Vector3(
+                    standingCenter.x,
+                    standingCenter.y - standingHeight * 0.5f + newHeight * 0.5f,
+                    standingCenter.z);
+            }
 
             CrouchChanged?.Invoke(value);
         }
 
         /// <summary>
-        /// Verdadero si hay espacio para ponerse de pie: un rayo hacia arriba desde el centro del cuerpo
-        /// agachado, hasta donde llegaría la cabeza de pie. El propio collider no cuenta porque el rayo
-        /// empieza dentro de él.
+        /// Verdadero si hay espacio para ponerse de pie. Si el cuerpo de colisión no se achica, siempre
+        /// es verdadero. Si se achica: un rayo hacia arriba desde el centro del cuerpo agachado, hasta
+        /// donde llegaría la cabeza de pie. El propio collider no cuenta porque el rayo empieza dentro de él.
         /// </summary>
         private bool CanStandUp()
         {
+            if (!shrinkColliderWhenCrouching)
+            {
+                return true;
+            }
+
             Vector3 origin = transform.position + controller.center;
             float standingTop = standingCenter.y + standingHeight * 0.5f;
             float distance = standingTop - controller.center.y + StandUpClearance;
