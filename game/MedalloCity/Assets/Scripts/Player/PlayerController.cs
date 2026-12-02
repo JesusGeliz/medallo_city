@@ -125,6 +125,8 @@ namespace MedalloCity.Player
         [SerializeField, Min(1f)] private float crouchBrakeDeceleration = 12f;
         [Tooltip("Al levantarse del agachado pidiendo correr: qué tan rápido sube hacia la carrera (m/s por segundo). Más bajo que Run Acceleration = arranque más suave y natural; más alto = más seco. Solo se usa en ese arranque: el arranque normal de correr usa Run Acceleration.")]
         [SerializeField, Min(0.1f)] private float crouchRunAcceleration = 2.5f;
+        [Tooltip("Agachado: intensidad de correr (0 a 1) que hay que alcanzar para que se levante con la arrancada de corredor de pista. Cada golpe a A suma 0.2, así que con 0.5 hacen falta unos 3 golpes seguidos; un golpe suelto no hace nada y sigue caminando agachado. Más alto = más golpes; más bajo = menos. Con Shift en el teclado la intensidad es 1, así que arranca de inmediato.")]
+        [SerializeField, Range(0.05f, 1f)] private float crouchRunStartRunAmount = 0.5f;
 
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
@@ -359,10 +361,11 @@ namespace MedalloCity.Player
         /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
         /// un salto, el giro de 180 o la arrancada tipo corredor de pista. Si el cuerpo de colisión se
         /// achica (shrinkColliderWhenCrouching), para levantarse tiene que haber espacio libre encima.
-        /// Agachado, si se empuja la palanca y se pide correr con una petición NUEVA (la intensidad de
-        /// correr sube, o ya se había soltado del todo), el personaje se levanta solo (CrouchRunStarted
-        /// dispara la arrancada) y acelera hacia la carrera con crouchRunAcceleration (risingFromCrouch).
-        /// La intensidad que queda de haber corrido justo antes de agacharse no cuenta como petición.
+        /// Agachado, si se empuja la palanca y la intensidad de correr llega a crouchRunStartRunAmount con
+        /// una petición NUEVA (la intensidad sube, o ya se había soltado del todo), el personaje se levanta
+        /// solo (CrouchRunStarted dispara la arrancada) y acelera hacia la carrera con crouchRunAcceleration
+        /// (risingFromCrouch). Un golpe suelto a A no llega al umbral y no hace nada. La intensidad que
+        /// queda de haber corrido justo antes de agacharse no cuenta como petición.
         /// </summary>
         private void UpdateCrouch(bool grounded, float runAmount)
         {
@@ -394,8 +397,9 @@ namespace MedalloCity.Player
                 }
             }
 
-            // Agachado y pidiendo correr: se levanta (si hay espacio) y acelera hacia la carrera.
-            if (crouching && crouchRunArmed && runAmount > 0f
+            // Agachado y pidiendo correr con suficiente intensidad: se levanta (si hay espacio) y acelera
+            // hacia la carrera.
+            if (crouching && crouchRunArmed && runAmount >= crouchRunStartRunAmount
                 && GameInput.Move.sqrMagnitude > MinInputSqrMagnitude && CanStandUp())
             {
                 SetCrouching(false);
