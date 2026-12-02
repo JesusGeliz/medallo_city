@@ -21,6 +21,8 @@ namespace MedalloCity.Player
     /// así el clip conecta directo con la animación de correr y no pasa por la de caminar.
     /// Mientras el jugador viene corriendo y baja de velocidad, el bool "RunDecelerating" vale verdadero
     /// (el Animator lo usa para el trote al frenar).
+    /// Mientras el jugador acelera de caminar hacia correr, de pie y en línea recta, el bool
+    /// "RunAccelerating" vale verdadero (el Animator lo usa para el trote de arranque, estado Standard Run).
     /// Al terminar el trote con la palanca suelta se activa el trigger "RunToStop" (estado Run to Stop, el
     /// último paso al parar corriendo). RunDecelerating se mantiene arriba hasta que el Animator entra a ese
     /// estado (o se cancela el trigger), para que la flecha del trote hacia caminar no gane a la del trigger.
@@ -47,6 +49,7 @@ namespace MedalloCity.Player
         private const string CrouchingParameterName = "Crouching";
         private const string CrouchRunStartingParameterName = "CrouchRunStarting";
         private const string RunDeceleratingParameterName = "RunDecelerating";
+        private const string RunAcceleratingParameterName = "RunAccelerating";
         private const string RunToStopTriggerName = "RunToStop";
         private const string RunToStopActiveParameterName = "RunToStopActive";
         private const string StopWalkingTriggerName = "StopWalking";
@@ -80,6 +83,7 @@ namespace MedalloCity.Player
         private static readonly int CrouchingHash = Animator.StringToHash(CrouchingParameterName);
         private static readonly int CrouchRunStartingHash = Animator.StringToHash(CrouchRunStartingParameterName);
         private static readonly int RunDeceleratingHash = Animator.StringToHash(RunDeceleratingParameterName);
+        private static readonly int RunAcceleratingHash = Animator.StringToHash(RunAcceleratingParameterName);
         private static readonly int RunToStopHash = Animator.StringToHash(RunToStopTriggerName);
         private static readonly int RunToStopActiveHash = Animator.StringToHash(RunToStopActiveParameterName);
         private static readonly int StopWalkingHash = Animator.StringToHash(StopWalkingTriggerName);
@@ -112,8 +116,8 @@ namespace MedalloCity.Player
         [Tooltip("Frenado al parar caminando: parte del clip Stop Walking (0 a 1) a la que se corta para volver a estar de pie, para no esperar la pausa del final del clip. Sirve si en el Animator la flecha de regreso (Stop Walking a de pie) no tiene Has Exit Time y tiene la condición StopWalkingActive = false. Más bajo = corta antes; más alto = deja sonar más del clip. Se ajusta probando.")]
         [SerializeField, Range(0.2f, 1f)] private float stopWalkEndFraction = 0.7f;
 
-        [Tooltip("Nombre exacto del estado del último paso al parar corriendo en el Animator Controller (el cuadro del clip Run to Stop de Mixamo). Se copia tal cual del cuadro, con las mayúsculas y los espacios.")]
-        [SerializeField] private string runToStopStateName = "Run to Stop";
+        [Tooltip("Nombre exacto del estado del último paso al parar corriendo en el Animator Controller (el cuadro del clip Run to Stop de Mixamo). Se copia tal cual del cuadro, con las mayúsculas y los espacios (en este proyecto el cuadro se llama Run To Stop).")]
+        [SerializeField] private string runToStopStateName = "Run To Stop";
 
         [Tooltip("Último paso al parar corriendo: parte del clip Run to Stop (0 a 1) a la que se corta para volver a estar de pie. Sirve si en el Animator la flecha de regreso (Run to Stop a de pie) no tiene Has Exit Time y tiene la condición RunToStopActive = false. Más bajo = corta antes; más alto = deja sonar más del clip. Se ajusta probando.")]
         [SerializeField, Range(0.2f, 1f)] private float runToStopEndFraction = 0.75f;
@@ -146,6 +150,9 @@ namespace MedalloCity.Player
 
         /// <summary>Verdadero si el Animator tiene el bool RunDecelerating (trote al frenar corriendo).</summary>
         public bool HasRunDecelerating { get; private set; }
+
+        /// <summary>Verdadero si el Animator tiene el bool RunAccelerating (trote de arranque al acelerar hacia correr).</summary>
+        public bool HasRunAccelerating { get; private set; }
 
         /// <summary>Verdadero si el Animator tiene el estado Stop Walking y el trigger StopWalking.</summary>
         public bool HasStopWalking { get; private set; }
@@ -406,6 +413,15 @@ namespace MedalloCity.Player
                     RunDeceleratingParameterName + "' en el Animator.", this);
             }
 
+            HasRunAccelerating = HasBoolParameter(RunAcceleratingHash);
+            if (!HasRunAccelerating)
+            {
+                // Hasta que exista el parámetro, al acelerar de caminar a correr no hay trote de arranque (todo lo demás funciona igual).
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: el trote de arranque al acelerar hacia correr está apagado. Falta el parámetro bool '" +
+                    RunAcceleratingParameterName + "' en el Animator.", this);
+            }
+
             bool hasStopState = animator.HasState(0, Animator.StringToHash(stopWalkingStateName));
             bool hasStopParameter = HasParameter(StopWalkingHash, AnimatorControllerParameterType.Trigger);
             HasStopWalking = hasStopState && hasStopParameter;
@@ -498,6 +514,11 @@ namespace MedalloCity.Player
                 // Mientras el trigger RunToStop espera a que el Animator entre a Run to Stop, el trote sigue
                 // activo: así la flecha del trote hacia caminar no puede ganar a la del trigger.
                 animator.SetBool(RunDeceleratingHash, playerController.IsRunDecelerating || runToStopTriggerPending);
+            }
+
+            if (HasRunAccelerating)
+            {
+                animator.SetBool(RunAcceleratingHash, playerController.IsRunAccelerating);
             }
 
             UpdateCrouchRunStart();
