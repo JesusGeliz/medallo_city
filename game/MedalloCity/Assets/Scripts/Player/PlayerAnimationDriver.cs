@@ -13,6 +13,8 @@ namespace MedalloCity.Player
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
     /// (clip espejo), según hacia qué lado gira el cuerpo.
     /// Al agacharse o levantarse cambia el parámetro bool "Crouching".
+    /// Al levantarse del agachado para correr sube el bool "CrouchRunStarting", que lleva a la arrancada
+    /// tipo corredor de pista; el bool baja solo al entrar al estado de la arrancada.
     /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -27,6 +29,11 @@ namespace MedalloCity.Player
         private const string TurnAroundTriggerName = "TurnAround";
         private const string TurnAroundMirrorTriggerName = "TurnAroundMirror";
         private const string CrouchingParameterName = "Crouching";
+        private const string CrouchRunStartingParameterName = "CrouchRunStarting";
+
+        // Tope de seguridad: si el Animator no entra al estado de la arrancada en este tiempo (s),
+        // el bool CrouchRunStarting se baja igual para que no bloquee el levantarse normal.
+        private const float CrouchRunStartTimeout = 1f;
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
@@ -35,6 +42,7 @@ namespace MedalloCity.Player
         private static readonly int TurnAroundHash = Animator.StringToHash(TurnAroundTriggerName);
         private static readonly int TurnAroundMirrorHash = Animator.StringToHash(TurnAroundMirrorTriggerName);
         private static readonly int CrouchingHash = Animator.StringToHash(CrouchingParameterName);
+        private static readonly int CrouchRunStartingHash = Animator.StringToHash(CrouchRunStartingParameterName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -54,15 +62,51 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado del giro de 180 espejo en el Animator Controller (el cuadro del clip espejo). Si no existe, siempre se usa el clip original.")]
         [SerializeField] private string turnMirrorStateName = "Running Turn 180 (1)";
 
+        [Tooltip("Nombre exacto del estado de la arrancada tipo corredor de pista en el Animator Controller (el cuadro del clip Crouch To Sprint de Mixamo). Se copia tal cual del cuadro, con las mayúsculas y los espacios.")]
+        [SerializeField] private string crouchRunStartStateName = "Crouch To Sprint";
+
         private CharacterController controller;
         private PlayerController playerController;
         private Animator animator;
+        private bool crouchRunStartPending;
+        private float crouchRunStartTimer;
 
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
         public bool HasTurnState { get; private set; }
 
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro espejo con el nombre esperado.</summary>
         public bool HasMirrorTurnState { get; private set; }
+
+        /// <summary>Verdadero si el Animator tiene el estado de la arrancada y el bool CrouchRunStarting.</summary>
+        public bool HasCrouchRunStart { get; private set; }
+
+        /// <summary>
+        /// Verdadero mientras la arrancada tipo corredor de pista está por empezar, suena o está entrando o
+        /// saliendo. Sirve para no permitir agacharse en medio de ella.
+        /// </summary>
+        public bool CrouchRunStartActive
+        {
+            get
+            {
+                if (animator == null || !HasCrouchRunStart)
+                {
+                    return false;
+                }
+
+                if (crouchRunStartPending)
+                {
+                    return true;
+                }
+
+                if (animator.GetCurrentAnimatorStateInfo(0).IsName(crouchRunStartStateName))
+                {
+                    return true;
+                }
+
+                return animator.IsInTransition(0)
+                    && animator.GetNextAnimatorStateInfo(0).IsName(crouchRunStartStateName);
+            }
+        }
 
         /// <summary>
         /// Verdadero mientras el Animator está en el estado del giro de 180 (original o espejo), o entrando a él.
@@ -162,6 +206,20 @@ namespace MedalloCity.Player
             return false;
         }
 
+        private bool HasBoolParameter(int nameHash)
+        {
+            AnimatorControllerParameter[] parameters = animator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].nameHash == nameHash && parameters[i].type == AnimatorControllerParameterType.Bool)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
@@ -195,6 +253,18 @@ namespace MedalloCity.Player
                     "PlayerAnimationDriver: el Animator no tiene un estado llamado '" + turnMirrorStateName +
                     "'. Los giros de 180 usarán siempre el clip original. Revisa el nombre del cuadro del clip espejo en el Animator.", this);
             }
+
+            bool hasStartState = animator.HasState(0, Animator.StringToHash(crouchRunStartStateName));
+            bool hasStartParameter = HasBoolParameter(CrouchRunStartingHash);
+            HasCrouchRunStart = hasStartState && hasStartParameter;
+            if (!HasCrouchRunStart)
+            {
+                // Hasta que el Animator tenga las dos cosas, el personaje se levanta normal al correr.
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: la arrancada de corredor de pista está apagada. Estado '" + crouchRunStartStateName +
+                    "' en el Animator: " + (hasStartState ? "sí" : "NO") +
+                    ". Parámetro bool '" + CrouchRunStartingParameterName + "': " + (hasStartParameter ? "sí" : "NO") + ".", this);
+            }
         }
 
         private void OnEnable()
@@ -202,6 +272,7 @@ namespace MedalloCity.Player
             playerController.Jumped += OnJumped;
             playerController.TurnedAround += OnTurnedAround;
             playerController.CrouchChanged += OnCrouchChanged;
+            playerController.CrouchRunStarted += OnCrouchRunStarted;
         }
 
         private void OnDisable()
@@ -209,6 +280,7 @@ namespace MedalloCity.Player
             playerController.Jumped -= OnJumped;
             playerController.TurnedAround -= OnTurnedAround;
             playerController.CrouchChanged -= OnCrouchChanged;
+            playerController.CrouchRunStarted -= OnCrouchRunStarted;
         }
 
         private void Update()
@@ -224,6 +296,45 @@ namespace MedalloCity.Player
 
             float dampTime = playerController.IsCrouching ? crouchSpeedDampTime : speedDampTime;
             animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, dampTime, Time.deltaTime);
+
+            UpdateCrouchRunStart();
+        }
+
+        /// <summary>
+        /// El bool CrouchRunStarting se baja en cuanto el Animator entra (o empieza a entrar) al estado
+        /// de la arrancada, o pasado el tope de seguridad. Así no se queda arriba bloqueando la
+        /// transición normal de agachado a de pie.
+        /// </summary>
+        private void UpdateCrouchRunStart()
+        {
+            if (!crouchRunStartPending)
+            {
+                return;
+            }
+
+            crouchRunStartTimer -= Time.deltaTime;
+
+            bool entered = animator.GetCurrentAnimatorStateInfo(0).IsName(crouchRunStartStateName)
+                || (animator.IsInTransition(0)
+                    && animator.GetNextAnimatorStateInfo(0).IsName(crouchRunStartStateName));
+
+            if (entered || crouchRunStartTimer <= 0f)
+            {
+                crouchRunStartPending = false;
+                animator.SetBool(CrouchRunStartingHash, false);
+            }
+        }
+
+        private void OnCrouchRunStarted()
+        {
+            if (animator == null || !HasCrouchRunStart)
+            {
+                return;
+            }
+
+            crouchRunStartPending = true;
+            crouchRunStartTimer = CrouchRunStartTimeout;
+            animator.SetBool(CrouchRunStartingHash, true);
         }
 
         private void OnCrouchChanged(bool crouching)

@@ -190,6 +190,12 @@ namespace MedalloCity.Player
         /// <summary>Se dispara cuando el personaje se agacha (verdadero) o se levanta (falso).</summary>
         public event System.Action<bool> CrouchChanged;
 
+        /// <summary>
+        /// Se dispara en el cuadro en que el personaje se levanta del agachado porque se pidió correr
+        /// (para la arrancada tipo corredor de pista). Se dispara justo después de CrouchChanged(falso).
+        /// </summary>
+        public event System.Action CrouchRunStarted;
+
         /// <summary>Verdadero mientras el personaje está agachado.</summary>
         public bool IsCrouching
         {
@@ -345,14 +351,16 @@ namespace MedalloCity.Player
         /// <summary>
         /// Agacharse: un toque agacha y otro levanta. Si se pide agacharse yendo rápido, primero frena
         /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
-        /// un salto o el giro de 180. Si el cuerpo de colisión se achica (shrinkColliderWhenCrouching), para
-        /// levantarse tiene que haber espacio libre encima.
+        /// un salto, el giro de 180 o la arrancada tipo corredor de pista. Si el cuerpo de colisión se
+        /// achica (shrinkColliderWhenCrouching), para levantarse tiene que haber espacio libre encima.
         /// Agachado, si se empuja la palanca y se pide correr (runAmount mayor que 0), el personaje se
-        /// levanta solo y arranca acelerando hacia la carrera con crouchRunAcceleration (risingFromCrouch).
+        /// levanta solo (CrouchRunStarted dispara la arrancada) y acelera hacia la carrera con
+        /// crouchRunAcceleration (risingFromCrouch).
         /// </summary>
         private void UpdateCrouch(bool grounded, float runAmount)
         {
-            bool busy = !grounded || takeoffPending || airborneFromJump || turningAround;
+            bool busy = !grounded || takeoffPending || airborneFromJump || turningAround
+                || (animationDriver != null && animationDriver.CrouchRunStartActive);
 
             if (crouchBraking)
             {
@@ -372,6 +380,7 @@ namespace MedalloCity.Player
             {
                 SetCrouching(false);
                 risingFromCrouch = true;
+                CrouchRunStarted?.Invoke();
                 return;
             }
 
