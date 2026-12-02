@@ -153,8 +153,10 @@ namespace MedalloCity.Player
         [SerializeField, Min(1f)] private float runBrakeDeceleration = 6f;
         [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote.")]
         [SerializeField, Min(0f)] private float runDecelEnterSpeed = 4.5f;
-        [Tooltip("Velocidad (m/s) por debajo de la cual el trote termina y vuelve la animación de caminar. Un poco más que la velocidad de caminar.")]
+        [Tooltip("Velocidad (m/s) por debajo de la cual el trote termina y vuelve la animación de caminar. Un poco más que la velocidad de caminar. Si la palanca está suelta, al terminar el trote empieza el último paso (Run to Stop).")]
         [SerializeField, Min(0f)] private float runDecelExitSpeed = 2f;
+        [Tooltip("Último paso al parar corriendo (Run to Stop): segundos que tarda el cuerpo en parar del todo desde que termina el trote con la palanca suelta (el cuerpo frena de forma pareja durante ese tiempo). Debe parecerse a lo que dura el movimiento de las piernas en el clip: más corto = el cuerpo para antes y los últimos pasos patinan en el sitio; más largo = el cuerpo sigue avanzando cuando las piernas ya pararon. Se ajusta probando junto con Run To Stop End Fraction del Player Animation Driver.")]
+        [SerializeField, Min(0.1f)] private float runToStopDuration = 0.8f;
 
         [Header("Frenar caminando")]
         [Tooltip("Velocidad mínima (m/s) con la que se viene caminando para que, al soltar la palanca, salga la animación Stop Walking. Por debajo (arrancando o casi quieto) no hay frenado animado.")]
@@ -212,6 +214,8 @@ namespace MedalloCity.Player
         private bool brakingFromRun;
         private bool stoppingWalk;
         private float stopWalkDeceleration;
+        private bool stoppingRun;
+        private float stopRunDeceleration;
         private bool hadMoveInput;
         private float runDecelHold;
         private float previousGroundSpeed;
@@ -251,6 +255,13 @@ namespace MedalloCity.Player
         /// correr): para la animación Stop Walking. El cuerpo frena durante walkStopDuration segundos.
         /// </summary>
         public event System.Action StoppedWalking;
+
+        /// <summary>
+        /// Se dispara en el cuadro en que termina el trote con la palanca suelta (se venía corriendo y bajando
+        /// de velocidad): para la animación Run to Stop, el último paso al parar corriendo. El cuerpo frena
+        /// durante runToStopDuration segundos.
+        /// </summary>
+        public event System.Action StoppedRunning;
 
         /// <summary>Verdadero mientras el personaje está agachado.</summary>
         public bool IsCrouching
@@ -316,6 +327,7 @@ namespace MedalloCity.Player
             if (!grounded)
             {
                 stoppingWalk = false;
+                stoppingRun = false;
             }
 
             if (turnCooldownTimer > 0f)
@@ -450,7 +462,7 @@ namespace MedalloCity.Player
         /// </summary>
         private void TryStartStopWalk()
         {
-            if (crouching || crouchBraking || risingFromCrouch || brakingFromRun || runDecelerating)
+            if (crouching || crouchBraking || risingFromCrouch || brakingFromRun || runDecelerating || stoppingRun)
             {
                 return;
             }
@@ -467,12 +479,25 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
+        /// Empieza el último paso al parar corriendo: dispara StoppedRunning y el cuerpo frena de forma
+        /// pareja durante runToStopDuration segundos (desaceleración = velocidad / duración) hasta parar.
+        /// </summary>
+        private void StartRunToStop(float speed)
+        {
+            stoppingRun = true;
+            stoppingWalk = false;
+            stopRunDeceleration = speed / Mathf.Max(runToStopDuration, 0.1f);
+            StoppedRunning?.Invoke();
+        }
+
+        /// <summary>
         /// Detecta cuándo el personaje, de pie y en el piso, viene corriendo y baja de velocidad (suelta la
         /// palanca o baja la intensidad de correr): runDecelerating. Entra cuando se venía al menos a
         /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate durante
         /// RunDecelEnterDelay segundos seguidos; sale cuando la velocidad baja de runDecelExitSpeed o la
         /// caída baja de RunDecelStayRate. No cuenta durante curvas cerradas, agacharse, la arrancada desde
-        /// agachado, saltos ni el giro de 180.
+        /// agachado, saltos ni el giro de 180. Si el trote termina porque la velocidad bajó de
+        /// runDecelExitSpeed con la palanca suelta, empieza el último paso (Run to Stop).
         /// </summary>
         private void UpdateRunDeceleration(bool freeMovement, Vector3 desiredDirection)
         {
@@ -480,6 +505,7 @@ namespace MedalloCity.Player
             float deltaTime = Time.deltaTime;
             float dropRate = deltaTime > 0f ? (previousGroundSpeed - speed) / deltaTime : 0f;
             previousGroundSpeed = speed;
+            bool wasRunDecelerating = runDecelerating;
 
             bool straight = desiredDirection.sqrMagnitude < MinInputSqrMagnitude
                 || Vector3.Angle(horizontalVelocity, desiredDirection) < RunDecelMaxAngle;
@@ -490,6 +516,14 @@ namespace MedalloCity.Player
                 runDecelerating = false;
                 runDecelHold = 0f;
                 smoothedDropRate = 0f;
+
+                // El trote terminó por velocidad con la palanca suelta: último paso hasta parar.
+                if (wasRunDecelerating && allowed && brakingFromRun && !stoppingRun
+                    && desiredDirection.sqrMagnitude < MinInputSqrMagnitude && speed > SpeedEpsilon)
+                {
+                    StartRunToStop(speed);
+                }
+
                 return;
             }
 
@@ -619,6 +653,7 @@ namespace MedalloCity.Player
             risingFromCrouch = false;
             brakingFromRun = false;
             stoppingWalk = false;
+            stoppingRun = false;
 
             if (shrinkColliderWhenCrouching)
             {
@@ -667,10 +702,12 @@ namespace MedalloCity.Player
         /// runBrakeDeceleration (así alcanza a verse el trote). Al soltar la palanca viniendo de correr esa
         /// frenada suave empieza de inmediato (aunque la velocidad deseada por la intensidad de correr siga
         /// alta, porque GameInput la mantiene un momento) y sigue hasta parar del todo (brakingFromRun), en
-        /// vez de caer de golpe desde el paso de caminar. Al soltar la palanca caminando (stoppingWalk) el
-        /// cuerpo frena de forma pareja durante walkStopDuration segundos hasta parar, mientras suena Stop
-        /// Walking. Para el resto (arrancar de quieto hasta el paso de caminar, frenar desde el paso de
-        /// caminar sin frenado animado) se usa la aceleración normal, que es más seca.
+        /// vez de caer de golpe desde el paso de caminar. Cuando el trote termina con la palanca suelta
+        /// (stoppingRun), el cuerpo frena de forma pareja durante runToStopDuration segundos hasta parar,
+        /// mientras suena Run to Stop. Al soltar la palanca caminando (stoppingWalk) el cuerpo frena de forma
+        /// pareja durante walkStopDuration segundos hasta parar, mientras suena Stop Walking. Para el resto
+        /// (arrancar de quieto hasta el paso de caminar, frenar desde el paso de caminar sin frenado
+        /// animado) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -680,6 +717,12 @@ namespace MedalloCity.Player
             }
 
             float speed = horizontalVelocity.magnitude;
+
+            // El último paso al parar corriendo termina al parar o al volver a empujar la palanca.
+            if (stoppingRun && (hasInput || speed <= SpeedEpsilon))
+            {
+                stoppingRun = false;
+            }
 
             // El frenado caminando termina al parar o al volver a empujar la palanca.
             if (stoppingWalk && (hasInput || speed <= SpeedEpsilon))
@@ -699,6 +742,11 @@ namespace MedalloCity.Player
                 && (!hasInput || targetSpeed <= walkSpeed + SpeedEpsilon || speed >= targetSpeed - SpeedEpsilon))
             {
                 risingFromCrouch = false;
+            }
+
+            if (stoppingRun)
+            {
+                return stopRunDeceleration;
             }
 
             if (stoppingWalk)
@@ -838,6 +886,7 @@ namespace MedalloCity.Player
             risingFromCrouch = false;
             brakingFromRun = false;
             stoppingWalk = false;
+            stoppingRun = false;
             turnElapsed = 0f;
             turnStartYaw = transform.eulerAngles.y;
             float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
@@ -958,6 +1007,7 @@ namespace MedalloCity.Player
                     risingFromCrouch = false;
                     brakingFromRun = false;
                     stoppingWalk = false;
+                    stoppingRun = false;
                     Jumped?.Invoke(kind);
 
                     if (delay <= 0f)
