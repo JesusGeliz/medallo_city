@@ -11,7 +11,8 @@ namespace MedalloCity.Player
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
-    /// (clip espejo), según hacia qué lado gira el cuerpo.
+    /// (clip espejo), según hacia qué lado gira el cuerpo. Si el Animator no entra al giro poco después,
+    /// el trigger se cancela (así la animación no sale tarde, cuando el cuerpo ya giró).
     /// Al agacharse o levantarse cambia el parámetro bool "Crouching".
     /// Al levantarse del agachado para correr sube el bool "CrouchRunStarting", que lleva a la arrancada
     /// tipo corredor de pista; el bool baja solo al entrar al estado de la arrancada. Mientras el
@@ -39,6 +40,10 @@ namespace MedalloCity.Player
         // Tope de seguridad: si el Animator no entra al estado de la arrancada en este tiempo (s),
         // el bool CrouchRunStarting se baja igual para que no bloquee el levantarse normal.
         private const float CrouchRunStartTimeout = 1f;
+
+        // Si el Animator no entra al giro de 180 en este tiempo (s) después de pedirlo, el trigger se
+        // cancela. Un poco más que TurnEntryGrace del Player Controller (0.2 s).
+        private const float TurnTriggerTimeout = 0.35f;
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
@@ -79,6 +84,8 @@ namespace MedalloCity.Player
         private Animator animator;
         private bool crouchRunStartPending;
         private float crouchRunStartTimer;
+        private bool turnTriggerPending;
+        private float turnTriggerTimer;
 
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
         public bool HasTurnState { get; private set; }
@@ -343,6 +350,7 @@ namespace MedalloCity.Player
             }
 
             UpdateCrouchRunStart();
+            UpdateTurnTrigger();
         }
 
         /// <summary>
@@ -363,6 +371,33 @@ namespace MedalloCity.Player
             {
                 crouchRunStartPending = false;
                 animator.SetBool(CrouchRunStartingHash, false);
+            }
+        }
+
+        /// <summary>
+        /// Vigila el trigger del giro de 180: si el Animator no entra al giro poco después de pedirlo (por
+        /// ejemplo porque justo estaba en otro estado, como el trote), el trigger se cancela. Si se dejara
+        /// guardado, la animación del pie de apoyo saldría tarde, cuando el cuerpo ya giró y avanzó.
+        /// </summary>
+        private void UpdateTurnTrigger()
+        {
+            if (!turnTriggerPending)
+            {
+                return;
+            }
+
+            if (TurnAnimationActive)
+            {
+                turnTriggerPending = false;
+                return;
+            }
+
+            turnTriggerTimer -= Time.deltaTime;
+            if (turnTriggerTimer <= 0f)
+            {
+                turnTriggerPending = false;
+                animator.ResetTrigger(TurnAroundHash);
+                animator.ResetTrigger(TurnAroundMirrorHash);
             }
         }
 
@@ -414,6 +449,9 @@ namespace MedalloCity.Player
             {
                 animator.SetTrigger(TurnAroundHash);
             }
+
+            turnTriggerPending = true;
+            turnTriggerTimer = TurnTriggerTimeout;
         }
 
         private void OnJumped(JumpKind kind)

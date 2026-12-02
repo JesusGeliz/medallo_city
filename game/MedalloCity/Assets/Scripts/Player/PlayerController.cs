@@ -57,11 +57,14 @@ namespace MedalloCity.Player
         private const float RunRisingEpsilon = 0.001f;
 
         // Trote al frenar corriendo: la caída de velocidad (m/s por segundo) se suaviza con este
-        // tiempo (s); el trote entra cuando la caída suavizada pasa de RunDecelEnterRate y sale cuando
-        // baja de RunDecelStayRate. Solo cuenta si la palanca está suelta o apunta casi hacia donde
-        // se va (diferencia menor que RunDecelMaxAngle grados): un giro cerrado frenando no es trote.
+        // tiempo (s); el trote entra cuando la caída suavizada pasa de RunDecelEnterRate durante al menos
+        // RunDecelEnterDelay segundos (así una palanca que solo cruza el centro al invertir la dirección
+        // no lo activa) y sale cuando baja de RunDecelStayRate. Solo cuenta si la palanca está suelta o
+        // apunta casi hacia donde se va (diferencia menor que RunDecelMaxAngle grados): un giro cerrado
+        // frenando no es trote.
         private const float RunDecelSmoothTime = 0.1f;
         private const float RunDecelEnterRate = 0.8f;
+        private const float RunDecelEnterDelay = 0.15f;
         private const float RunDecelStayRate = 0.2f;
         private const float RunDecelMaxAngle = 45f;
 
@@ -197,6 +200,7 @@ namespace MedalloCity.Player
         private bool crouchRunArmed;
         private bool runDecelerating;
         private bool brakingFromRun;
+        private float runDecelHold;
         private float previousGroundSpeed;
         private float smoothedDropRate;
         private float standingHeight;
@@ -299,6 +303,7 @@ namespace MedalloCity.Player
             {
                 curveTurnSign = 0f;
                 runDecelerating = false;
+                runDecelHold = 0f;
                 smoothedDropRate = 0f;
                 previousGroundSpeed = horizontalVelocity.magnitude;
                 UpdateTurnAround(grounded, desiredDirection);
@@ -405,9 +410,10 @@ namespace MedalloCity.Player
         /// <summary>
         /// Detecta cuándo el personaje, de pie y en el piso, viene corriendo y baja de velocidad (suelta la
         /// palanca o baja la intensidad de correr): runDecelerating. Entra cuando se venía al menos a
-        /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate; sale cuando la
-        /// velocidad baja de runDecelExitSpeed o la caída baja de RunDecelStayRate. No cuenta durante curvas
-        /// cerradas, agacharse, la arrancada desde agachado, saltos ni el giro de 180.
+        /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate durante
+        /// RunDecelEnterDelay segundos seguidos; sale cuando la velocidad baja de runDecelExitSpeed o la
+        /// caída baja de RunDecelStayRate. No cuenta durante curvas cerradas, agacharse, la arrancada desde
+        /// agachado, saltos ni el giro de 180.
         /// </summary>
         private void UpdateRunDeceleration(bool freeMovement, Vector3 desiredDirection)
         {
@@ -423,6 +429,7 @@ namespace MedalloCity.Player
             if (!allowed || speed <= runDecelExitSpeed)
             {
                 runDecelerating = false;
+                runDecelHold = 0f;
                 smoothedDropRate = 0f;
                 return;
             }
@@ -435,11 +442,20 @@ namespace MedalloCity.Player
                 if (smoothedDropRate < RunDecelStayRate)
                 {
                     runDecelerating = false;
+                    runDecelHold = 0f;
                 }
             }
             else if (speed >= runDecelEnterSpeed && smoothedDropRate > RunDecelEnterRate)
             {
-                runDecelerating = true;
+                runDecelHold += deltaTime;
+                if (runDecelHold >= RunDecelEnterDelay)
+                {
+                    runDecelerating = true;
+                }
+            }
+            else
+            {
+                runDecelHold = 0f;
             }
         }
 
@@ -588,10 +604,12 @@ namespace MedalloCity.Player
         /// con runAcceleration. Justo después de levantarse del agachado para correr: con
         /// crouchRunAcceleration mientras suena el clip de la arrancada y con crouchRunExitAcceleration
         /// después. Bajar de la velocidad de correr hacia la de caminar también es gradual, con
-        /// runBrakeDeceleration (así alcanza a verse el trote); si además se soltó la palanca, esa frenada
-        /// suave sigue hasta parar del todo (brakingFromRun), en vez de caer de golpe desde el paso de
-        /// caminar. Para el resto (arrancar de quieto hasta el paso de caminar, frenar desde el paso de
-        /// caminar, soltar la palanca caminando) se usa la aceleración normal, que es más seca.
+        /// runBrakeDeceleration (así alcanza a verse el trote). Al soltar la palanca viniendo de correr esa
+        /// frenada suave empieza de inmediato (aunque la velocidad deseada por la intensidad de correr siga
+        /// alta, porque GameInput la mantiene un momento) y sigue hasta parar del todo (brakingFromRun), en
+        /// vez de caer de golpe desde el paso de caminar. Para el resto (arrancar de quieto hasta el paso
+        /// de caminar, frenar desde el paso de caminar, soltar la palanca caminando) se usa la aceleración
+        /// normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -624,8 +642,11 @@ namespace MedalloCity.Player
 
             if (!speedingUpToRun)
             {
-                // Bajando desde la carrera: frenada gradual.
-                if (speed > walkSpeed + SpeedEpsilon && targetSpeed < speed - SpeedEpsilon)
+                // Bajando desde la carrera: frenada gradual. Sin palanca el cuerpo va a parar de todos
+                // modos, así que cuenta aunque la velocidad deseada por la intensidad de correr siga alta.
+                bool slowingFromRun = speed > walkSpeed + SpeedEpsilon
+                    && (targetSpeed < speed - SpeedEpsilon || !hasInput);
+                if (slowingFromRun)
                 {
                     if (!hasInput)
                     {
