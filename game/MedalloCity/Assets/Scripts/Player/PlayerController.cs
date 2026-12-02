@@ -123,8 +123,12 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float crouchStartMaxSpeed = 2f;
         [Tooltip("Qué tan fuerte frena (m/s por segundo) al pulsar agacharse corriendo. Más bajo = frenada más larga. Con 12, de correr a tope hasta agacharse tarda más o menos 0.4 segundos.")]
         [SerializeField, Min(1f)] private float crouchBrakeDeceleration = 12f;
-        [Tooltip("Al levantarse del agachado pidiendo correr: qué tan rápido sube hacia la carrera (m/s por segundo). Más bajo que Run Acceleration = arranque más suave y natural; más alto = más seco. Solo se usa en ese arranque: el arranque normal de correr usa Run Acceleration.")]
+        [Tooltip("Arrancada de corredor de pista, MIENTRAS suena el clip: qué tan rápido sube el cuerpo desde el paso agachado hasta Crouch Run Start Body Speed (m/s por segundo). Más bajo = el cuerpo se separa más despacio del suelo; más alto = más seco.")]
         [SerializeField, Min(0.1f)] private float crouchRunAcceleration = 2.5f;
+        [Tooltip("Arrancada de corredor de pista: velocidad máxima del cuerpo (m/s) mientras suena el clip de la arrancada. Debe parecerse a lo que avanzan las piernas del clip. Al terminar el clip, el cuerpo sube desde aquí hasta correr con Crouch Run Exit Acceleration. Más bajo = sale más lento del clip; más alto = más cerca de la carrera. Se ajusta probando.")]
+        [SerializeField, Min(0f)] private float crouchRunStartBodySpeed = 2.5f;
+        [Tooltip("Arrancada de corredor de pista, AL TERMINAR el clip: qué tan rápido sube el cuerpo hasta la carrera completa (m/s por segundo). Más bajo = sube más gradual y natural; más alto = más seco. Con 4, de 2.5 a 6.5 m/s tarda más o menos 1 segundo.")]
+        [SerializeField, Min(0.1f)] private float crouchRunExitAcceleration = 4f;
         [Tooltip("Agachado: intensidad de correr (0 a 1) que hay que alcanzar para que se levante con la arrancada de corredor de pista. Cada golpe a A suma 0.2, así que con 0.5 hacen falta unos 3 golpes seguidos; un golpe suelto no hace nada y sigue caminando agachado. Más alto = más golpes; más bajo = menos. Con Shift en el teclado la intensidad es 1, así que arranca de inmediato.")]
         [SerializeField, Range(0.05f, 1f)] private float crouchRunStartRunAmount = 0.5f;
 
@@ -321,6 +325,13 @@ namespace MedalloCity.Player
                 {
                     currentAcceleration = GetGroundAcceleration(
                         targetSpeed, desiredDirection.sqrMagnitude > MinInputSqrMagnitude);
+
+                    // Mientras suena la arrancada de corredor de pista el cuerpo va más lento, a la
+                    // velocidad de las piernas del clip; al terminar el clip sube hasta la carrera.
+                    if (risingFromCrouch && IsCrouchRunStartClipActive())
+                    {
+                        targetSpeed = Mathf.Min(targetSpeed, crouchRunStartBodySpeed);
+                    }
                 }
             }
 
@@ -363,9 +374,10 @@ namespace MedalloCity.Player
         /// achica (shrinkColliderWhenCrouching), para levantarse tiene que haber espacio libre encima.
         /// Agachado, si se empuja la palanca y la intensidad de correr llega a crouchRunStartRunAmount con
         /// una petición NUEVA (la intensidad sube, o ya se había soltado del todo), el personaje se levanta
-        /// solo (CrouchRunStarted dispara la arrancada) y acelera hacia la carrera con crouchRunAcceleration
-        /// (risingFromCrouch). Un golpe suelto a A no llega al umbral y no hace nada. La intensidad que
-        /// queda de haber corrido justo antes de agacharse no cuenta como petición.
+        /// solo (CrouchRunStarted dispara la arrancada) y sube hacia la carrera (risingFromCrouch): durante
+        /// el clip hasta crouchRunStartBodySpeed con crouchRunAcceleration, y después hasta correr con
+        /// crouchRunExitAcceleration. Un golpe suelto a A no llega al umbral y no hace nada. La intensidad
+        /// que queda de haber corrido justo antes de agacharse no cuenta como petición.
         /// </summary>
         private void UpdateCrouch(bool grounded, float runAmount)
         {
@@ -487,12 +499,19 @@ namespace MedalloCity.Player
             return !Physics.Raycast(origin, Vector3.up, distance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
         }
 
+        /// <summary>Verdadero mientras la arrancada de corredor de pista está pedida o sonando en el Animator.</summary>
+        private bool IsCrouchRunStartClipActive()
+        {
+            return animationDriver != null && animationDriver.CrouchRunStartActive;
+        }
+
         /// <summary>
         /// Aceleración en el piso. Agachado, el cuerpo arranca y frena con crouchAcceleration (fluido).
         /// De pie, solo la subida hacia correr es gradual: el personaje arranca caminando y luego acelera
-        /// con runAcceleration; justo después de levantarse del agachado para correr usa
-        /// crouchRunAcceleration. Para el resto (arrancar de quieto hasta el paso de caminar, frenar,
-        /// soltar la palanca) se usa la aceleración normal, que es más seca.
+        /// con runAcceleration. Justo después de levantarse del agachado para correr: con
+        /// crouchRunAcceleration mientras suena el clip de la arrancada y con crouchRunExitAcceleration
+        /// después. Para el resto (arrancar de quieto hasta el paso de caminar, frenar, soltar la
+        /// palanca) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -522,7 +541,12 @@ namespace MedalloCity.Player
                 return acceleration;
             }
 
-            return risingFromCrouch ? crouchRunAcceleration : runAcceleration;
+            if (!risingFromCrouch)
+            {
+                return runAcceleration;
+            }
+
+            return IsCrouchRunStartClipActive() ? crouchRunAcceleration : crouchRunExitAcceleration;
         }
 
         /// <summary>
