@@ -26,18 +26,33 @@ namespace MedalloCity.Core
 
         // Palanca izquierda del control: por debajo de este valor (0 a 1) se queda quieto;
         // por encima camina a velocidad normal. Así, mover la palanca poquito no da una
-        // caminata en cámara lenta con los pies patinando. Correr se hace aparte, con el
-        // clic de la palanca (ver Run).
+        // caminata en cámara lenta con los pies patinando. Correr se hace aparte, golpeando
+        // el botón A (ver RunAmount).
         private const float StickWalkMin = 0.3f;
 
         // Segundos que la palanca debe quedar suelta para que se deje de correr. Al invertir la
         // dirección de golpe la palanca pasa un instante por el centro, y eso no debe cortar la carrera.
         private const float StickRunReleaseGrace = 0.25f;
 
+        // Correr golpeando A, como en GTA. Cada golpe sube la intensidad de carrera (0 = caminar,
+        // 1 = correr a tope). Pasado RunTapHoldSeconds sin golpear, la intensidad baja sola.
+        // Con estos valores hacen falta más o menos 2 golpes por segundo para seguir subiendo; con menos
+        // golpes la carrera se va apagando hasta caminar.
+        private const float RunTapGain = 0.2f;
+        private const float RunTapHoldSeconds = 0.3f;
+        private const float RunDecayPerSecond = 0.8f;
+
+        // Desde esta intensidad se considera que "se está corriendo" (por ejemplo, para elegir el salto corriendo).
+        private const float RunThreshold = 0.5f;
+
 #if ENABLE_INPUT_SYSTEM
-        // Verdadero desde que se hace clic en la palanca izquierda hasta que se suelta la palanca
-        // o se vuelve a hacer clic.
-        private static bool gamepadRunning;
+        // Intensidad de carrera del control, subida por los golpes a A.
+        private static float gamepadRunAmount;
+        private static float lastRunTapTime = -100f;
+
+        // Cuadro en que se actualizó por última vez la carrera del control: se actualiza una sola vez por
+        // cuadro aunque varios scripts lean Run o RunAmount.
+        private static int runUpdateFrame = -1;
 
         // Última vez que la palanca izquierda estuvo empujada.
         private static float lastStickMovingTime;
@@ -46,7 +61,7 @@ namespace MedalloCity.Core
         /// <summary>Movimiento deseado: X = izquierda/derecha, Y = atrás/adelante. Magnitud máxima 1.</summary>
         /// <remarks>
         /// Teclas W A S D o palanca izquierda del control. Con la palanca, la magnitud es 0 o 1
-        /// (la rapidez la decide Run), no proporcional a cuánto se empuja.
+        /// (la rapidez la decide RunAmount), no proporcional a cuánto se empuja.
         /// </remarks>
         public static Vector2 Move
         {
@@ -136,48 +151,35 @@ namespace MedalloCity.Core
         }
 
         /// <summary>
-        /// Verdadero mientras se corre. Teclado: se mantiene Shift izquierdo. Control: un clic en la
-        /// palanca izquierda (L3 en Xbox y PlayStation) mientras se empuja para moverse empieza a correr;
-        /// se deja de correr al soltar la palanca o al hacer clic otra vez. Cambiar de dirección de golpe,
-        /// aunque la palanca cruce el centro un instante, no corta la carrera.
+        /// Intensidad de carrera de 0 (caminar) a 1 (correr a tope). Teclado: mantener Shift izquierdo da 1.
+        /// Control: cada golpe al botón A (X en PlayStation, el de abajo) mientras se empuja la palanca sube la
+        /// intensidad un poco; si se deja de golpear, baja sola hasta caminar. Mientras más rápido se golpea,
+        /// más rápido se corre. Al soltar la palanca la carrera se corta; cambiar de dirección de golpe, aunque
+        /// la palanca cruce el centro un instante, no la corta.
+        /// Hay que leerla en todos los cuadros para no perder golpes.
         /// </summary>
-        public static bool Run
+        public static float RunAmount
         {
             get
             {
 #if ENABLE_INPUT_SYSTEM
+                UpdateGamepadRun();
+
                 Keyboard keyboard = Keyboard.current;
-                Gamepad gamepad = Gamepad.current;
                 bool keyboardRun = keyboard != null && keyboard.leftShiftKey.isPressed;
-
-                if (gamepad == null)
-                {
-                    gamepadRunning = false;
-                }
-                else
-                {
-                    bool stickMoving = gamepad.leftStick.ReadValue().magnitude >= StickWalkMin;
-                    if (stickMoving)
-                    {
-                        lastStickMovingTime = Time.unscaledTime;
-                        if (gamepad.leftStickButton.wasPressedThisFrame)
-                        {
-                            gamepadRunning = !gamepadRunning;
-                        }
-                    }
-                    else if (Time.unscaledTime - lastStickMovingTime > StickRunReleaseGrace)
-                    {
-                        gamepadRunning = false;
-                    }
-                }
-
-                return keyboardRun || gamepadRunning;
+                return keyboardRun ? 1f : gamepadRunAmount;
 #elif ENABLE_LEGACY_INPUT_MANAGER
-                return Input.GetKey(KeyCode.LeftShift);
+                return Input.GetKey(KeyCode.LeftShift) ? 1f : 0f;
 #else
-                return false;
+                return 0f;
 #endif
             }
+        }
+
+        /// <summary>Verdadero mientras se corre de verdad (la intensidad de carrera pasa de la mitad).</summary>
+        public static bool Run
+        {
+            get { return RunAmount >= RunThreshold; }
         }
 
         /// <summary>
@@ -233,6 +235,52 @@ namespace MedalloCity.Core
 #endif
             }
         }
+
+#if ENABLE_INPUT_SYSTEM
+        /// <summary>
+        /// Actualiza la intensidad de carrera del control una sola vez por cuadro: sube con cada golpe a A
+        /// (solo si se está empujando la palanca), baja sola pasada una pausa corta, y se corta al soltar
+        /// la palanca por más de StickRunReleaseGrace segundos.
+        /// </summary>
+        private static void UpdateGamepadRun()
+        {
+            if (runUpdateFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            runUpdateFrame = Time.frameCount;
+
+            Gamepad gamepad = Gamepad.current;
+            if (gamepad == null)
+            {
+                gamepadRunAmount = 0f;
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            bool stickMoving = gamepad.leftStick.ReadValue().magnitude >= StickWalkMin;
+            if (stickMoving)
+            {
+                lastStickMovingTime = now;
+            }
+
+            if (stickMoving && gamepad.buttonSouth.wasPressedThisFrame)
+            {
+                gamepadRunAmount = Mathf.Min(1f, gamepadRunAmount + RunTapGain);
+                lastRunTapTime = now;
+            }
+            else if (now - lastRunTapTime > RunTapHoldSeconds)
+            {
+                gamepadRunAmount = Mathf.Max(0f, gamepadRunAmount - RunDecayPerSecond * Time.unscaledDeltaTime);
+            }
+
+            if (!stickMoving && now - lastStickMovingTime > StickRunReleaseGrace)
+            {
+                gamepadRunAmount = 0f;
+            }
+        }
+#endif
 
         private static float Axis(bool positive, bool negative)
         {

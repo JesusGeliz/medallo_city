@@ -174,6 +174,9 @@ namespace MedalloCity.Player
 
         private void Update()
         {
+            // Se lee al inicio de todos los cuadros (aunque esté dando la vuelta) para no perder golpes al botón A.
+            float runAmount = GameInput.RunAmount;
+
             bool grounded = controller.isGrounded;
             if (grounded && verticalVelocity < 0f)
             {
@@ -201,7 +204,8 @@ namespace MedalloCity.Player
                 return;
             }
 
-            float targetSpeed = GameInput.Run ? runSpeed : walkSpeed;
+            // Entre caminar (0) y correr (1): golpeando A la intensidad sube poco a poco.
+            float targetSpeed = Mathf.Lerp(walkSpeed, runSpeed, runAmount);
             float currentAcceleration = acceleration;
             bool runningJump = currentJumpKind == JumpKind.Running;
 
