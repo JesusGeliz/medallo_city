@@ -169,6 +169,12 @@ namespace MedalloCity.Player
         public event System.Action<JumpKind> Jumped;
 
         /// <summary>
+        /// Se dispara en el cuadro en que el cuerpo aterriza de un salto (para la vibración del control
+        /// y sonidos). El valor es el tipo del salto que terminó.
+        /// </summary>
+        public event System.Action<JumpKind> Landed;
+
+        /// <summary>
         /// Se dispara en el cuadro en que el personaje empieza a dar la vuelta corriendo.
         /// El valor es verdadero si debe usarse el clip espejo (según hacia qué lado gira el cuerpo).
         /// </summary>
@@ -199,6 +205,12 @@ namespace MedalloCity.Player
             if (cameraTransform == null && Camera.main != null)
             {
                 cameraTransform = Camera.main.transform;
+            }
+
+            // La vibración al aterrizar se agrega sola, así no hay que tocar la escena.
+            if (GetComponent<LandingRumble>() == null)
+            {
+                gameObject.AddComponent<LandingRumble>();
             }
         }
 
@@ -598,6 +610,7 @@ namespace MedalloCity.Player
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
         /// Tampoco se acepta mientras dura el giro de 180, ni agachado (hay que levantarse antes).
+        /// Al aterrizar se dispara Landed.
         /// </summary>
         private void UpdateJump(bool grounded)
         {
@@ -613,6 +626,7 @@ namespace MedalloCity.Player
                 {
                     airborneFromJump = false;
                     recoveryTimer = jumpRecovery;
+                    Landed?.Invoke(currentJumpKind);
                 }
 
                 return;
