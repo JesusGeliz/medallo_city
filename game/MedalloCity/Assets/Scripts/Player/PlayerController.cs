@@ -159,8 +159,8 @@ namespace MedalloCity.Player
         [Header("Frenar caminando")]
         [Tooltip("Velocidad mínima (m/s) con la que se viene caminando para que, al soltar la palanca, salga la animación Stop Walking. Por debajo (arrancando o casi quieto) no hay frenado animado.")]
         [SerializeField, Min(0f)] private float stopWalkMinSpeed = 0.9f;
-        [Tooltip("Qué tan fuerte frena el cuerpo al soltar la palanca caminando (m/s por segundo), mientras suena Stop Walking. Más bajo = el cuerpo avanza más mientras las piernas dan los pasos del frenado; más alto = más seco, pero los pies patinan. Con 3, de caminar (1.5) hasta parar tarda más o menos medio segundo. Se ajusta probando junto con la duración del clip.")]
-        [SerializeField, Min(0.5f)] private float walkStopDeceleration = 3f;
+        [Tooltip("Segundos que tarda el cuerpo en parar del todo al soltar la palanca caminando, mientras suena Stop Walking (el cuerpo frena de forma pareja durante ese tiempo). Debe parecerse a lo que dura el movimiento de las piernas en el clip: más corto = el cuerpo para antes y los últimos pasos patinan en el sitio; más largo = el cuerpo sigue avanzando cuando las piernas ya pararon. Se ajusta probando junto con Stop Walking End Fraction del Player Animation Driver.")]
+        [SerializeField, Min(0.1f)] private float walkStopDuration = 0.9f;
 
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
@@ -211,6 +211,7 @@ namespace MedalloCity.Player
         private bool runDecelerating;
         private bool brakingFromRun;
         private bool stoppingWalk;
+        private float stopWalkDeceleration;
         private bool hadMoveInput;
         private float runDecelHold;
         private float previousGroundSpeed;
@@ -247,7 +248,7 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Se dispara en el cuadro en que se suelta la palanca caminando (de pie, en el piso, sin venir de
-        /// correr): para la animación Stop Walking. El cuerpo frena con walkStopDeceleration.
+        /// correr): para la animación Stop Walking. El cuerpo frena durante walkStopDuration segundos.
         /// </summary>
         public event System.Action StoppedWalking;
 
@@ -444,7 +445,8 @@ namespace MedalloCity.Player
         /// Se llama en el cuadro en que se suelta la palanca. Si se venía caminando (de pie, en el piso,
         /// a una velocidad entre stopWalkMinSpeed y la de caminar más un margen, sin trote ni frenada desde
         /// correr ni arrancada desde agachado) empieza el frenado animado: dispara StoppedWalking y el
-        /// cuerpo frena con walkStopDeceleration hasta parar.
+        /// cuerpo frena de forma pareja durante walkStopDuration segundos (desaceleración = velocidad /
+        /// duración) hasta parar.
         /// </summary>
         private void TryStartStopWalk()
         {
@@ -460,6 +462,7 @@ namespace MedalloCity.Player
             }
 
             stoppingWalk = true;
+            stopWalkDeceleration = speed / Mathf.Max(walkStopDuration, 0.1f);
             StoppedWalking?.Invoke();
         }
 
@@ -665,9 +668,9 @@ namespace MedalloCity.Player
         /// frenada suave empieza de inmediato (aunque la velocidad deseada por la intensidad de correr siga
         /// alta, porque GameInput la mantiene un momento) y sigue hasta parar del todo (brakingFromRun), en
         /// vez de caer de golpe desde el paso de caminar. Al soltar la palanca caminando (stoppingWalk) el
-        /// cuerpo frena con walkStopDeceleration hasta parar, mientras suena Stop Walking. Para el resto
-        /// (arrancar de quieto hasta el paso de caminar, frenar desde el paso de caminar sin frenado
-        /// animado) se usa la aceleración normal, que es más seca.
+        /// cuerpo frena de forma pareja durante walkStopDuration segundos hasta parar, mientras suena Stop
+        /// Walking. Para el resto (arrancar de quieto hasta el paso de caminar, frenar desde el paso de
+        /// caminar sin frenado animado) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -700,7 +703,7 @@ namespace MedalloCity.Player
 
             if (stoppingWalk)
             {
-                return walkStopDeceleration;
+                return stopWalkDeceleration;
             }
 
             float gradualFromSpeed = Mathf.Min(walkSpeed, crouchSpeed);

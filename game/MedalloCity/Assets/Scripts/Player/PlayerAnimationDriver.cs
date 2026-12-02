@@ -1,3 +1,4 @@
+using MedalloCity.Core;
 using UnityEngine;
 
 namespace MedalloCity.Player
@@ -22,6 +23,9 @@ namespace MedalloCity.Player
     /// (el Animator lo usa para el trote al frenar).
     /// Al soltar la palanca caminando se activa el trigger "StopWalking" (estado Stop Walking, el frenado
     /// al parar caminando); si el Animator no entra al estado poco después, el trigger se cancela.
+    /// Además, si existe el bool "StopWalkingActive", vale verdadero desde que empieza el frenado y baja al
+    /// empujar la palanca de nuevo, al llegar el clip a stopWalkEndFraction o al salir del estado. La flecha
+    /// de regreso del Animator (Stop Walking a de pie) puede usarlo como condición para cortar el clip.
     /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -39,6 +43,10 @@ namespace MedalloCity.Player
         private const string CrouchRunStartingParameterName = "CrouchRunStarting";
         private const string RunDeceleratingParameterName = "RunDecelerating";
         private const string StopWalkingTriggerName = "StopWalking";
+        private const string StopWalkingActiveParameterName = "StopWalkingActive";
+
+        // Por debajo de este valor se considera que la palanca está suelta.
+        private const float MinInputSqrMagnitude = 0.0001f;
 
         // Tope de seguridad: si el Animator no entra al estado de la arrancada en este tiempo (s),
         // el bool CrouchRunStarting se baja igual para que no bloquee el levantarse normal.
@@ -62,6 +70,7 @@ namespace MedalloCity.Player
         private static readonly int CrouchRunStartingHash = Animator.StringToHash(CrouchRunStartingParameterName);
         private static readonly int RunDeceleratingHash = Animator.StringToHash(RunDeceleratingParameterName);
         private static readonly int StopWalkingHash = Animator.StringToHash(StopWalkingTriggerName);
+        private static readonly int StopWalkingActiveHash = Animator.StringToHash(StopWalkingActiveParameterName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -87,6 +96,9 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado del frenado al parar caminando en el Animator Controller (el cuadro del clip Stop Walking de Mixamo).")]
         [SerializeField] private string stopWalkingStateName = "Stop Walking";
 
+        [Tooltip("Frenado al parar caminando: parte del clip Stop Walking (0 a 1) a la que se corta para volver a estar de pie, para no esperar la pausa del final del clip. Sirve si en el Animator la flecha de regreso (Stop Walking a de pie) no tiene Has Exit Time y tiene la condición StopWalkingActive = false. Más bajo = corta antes; más alto = deja sonar más del clip. Se ajusta probando.")]
+        [SerializeField, Range(0.2f, 1f)] private float stopWalkEndFraction = 0.7f;
+
         [Tooltip("Valor que recibe Speed mientras el Animator está en la arrancada (o entrando o saliendo de ella) (m/s). Debe ser la velocidad a la que el Blend Tree de pie ya muestra la carrera completa (6.5, igual que Run Speed del Player Controller). Así la arrancada conecta directo con la animación de correr, sin pasar por la de caminar. Si al salir se ve un trote en vez de carrera, súbelo; si se ve demasiado rápido, bájalo.")]
         [SerializeField, Min(0f)] private float crouchRunStartExitSpeed = 6.5f;
 
@@ -99,6 +111,7 @@ namespace MedalloCity.Player
         private float turnTriggerTimer;
         private bool stopWalkTriggerPending;
         private float stopWalkTriggerTimer;
+        private bool stopWalkActive;
 
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
         public bool HasTurnState { get; private set; }
@@ -114,6 +127,9 @@ namespace MedalloCity.Player
 
         /// <summary>Verdadero si el Animator tiene el estado Stop Walking y el trigger StopWalking.</summary>
         public bool HasStopWalking { get; private set; }
+
+        /// <summary>Verdadero si el Animator tiene el bool StopWalkingActive (para cortar el clip Stop Walking).</summary>
+        public bool HasStopWalkingActive { get; private set; }
 
         /// <summary>
         /// Verdadero mientras la arrancada tipo corredor de pista está por empezar, suena o está entrando o
@@ -354,6 +370,15 @@ namespace MedalloCity.Player
                     "' en el Animator: " + (hasStopState ? "sí" : "NO") +
                     ". Parámetro trigger '" + StopWalkingTriggerName + "': " + (hasStopParameter ? "sí" : "NO") + ".", this);
             }
+
+            HasStopWalkingActive = HasBoolParameter(StopWalkingActiveHash);
+            if (HasStopWalking && !HasStopWalkingActive)
+            {
+                // Sin este bool el frenado funciona, pero el clip no se corta al empujar la palanca ni antes de su pausa final.
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: falta el parámetro bool '" + StopWalkingActiveParameterName +
+                    "' en el Animator. El frenado al parar caminando funciona, pero el clip no se corta al empujar la palanca.", this);
+            }
         }
 
         private void OnEnable()
@@ -406,6 +431,7 @@ namespace MedalloCity.Player
             UpdateCrouchRunStart();
             UpdateTurnTrigger();
             UpdateStopWalkTrigger();
+            UpdateStopWalkActive();
         }
 
         /// <summary>
@@ -481,6 +507,48 @@ namespace MedalloCity.Player
             }
         }
 
+        /// <summary>
+        /// El bool StopWalkingActive vale verdadero desde que empieza el frenado al caminar y baja cuando se
+        /// empuja la palanca de nuevo, cuando el clip llega a stopWalkEndFraction (así no se espera la pausa
+        /// del final) o cuando el Animator ya no está en el estado Stop Walking.
+        /// </summary>
+        private void UpdateStopWalkActive()
+        {
+            if (!stopWalkActive)
+            {
+                return;
+            }
+
+            bool finished = false;
+            if (GameInput.Move.sqrMagnitude > MinInputSqrMagnitude)
+            {
+                finished = true;
+            }
+            else if (!stopWalkTriggerPending)
+            {
+                if (!IsInStopWalkingClip())
+                {
+                    finished = true;
+                }
+                else
+                {
+                    AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+                    if (current.IsName(stopWalkingStateName)
+                        && !animator.IsInTransition(0)
+                        && current.normalizedTime >= stopWalkEndFraction)
+                    {
+                        finished = true;
+                    }
+                }
+            }
+
+            if (finished)
+            {
+                stopWalkActive = false;
+                animator.SetBool(StopWalkingActiveHash, false);
+            }
+        }
+
         private void OnStoppedWalking()
         {
             if (animator == null || !HasStopWalking)
@@ -491,6 +559,12 @@ namespace MedalloCity.Player
             animator.SetTrigger(StopWalkingHash);
             stopWalkTriggerPending = true;
             stopWalkTriggerTimer = StopWalkTriggerTimeout;
+
+            if (HasStopWalkingActive)
+            {
+                stopWalkActive = true;
+                animator.SetBool(StopWalkingActiveHash, true);
+            }
         }
 
         private void OnCrouchRunStarted()
