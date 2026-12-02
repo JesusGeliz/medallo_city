@@ -12,8 +12,8 @@ namespace MedalloCity.Player
     /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco (más largo agachado).
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo). Si poco después el
-    /// Animator no entró a ningún estado de salto (por ejemplo porque estaba en Standard Run, Run To Stop,
-    /// Stop Walking o el trote, que no tienen flecha hacia los saltos), los triggers se cancelan y el
+    /// Animator no entró a ningún estado de salto (por ejemplo porque estaba en plena mezcla de otra
+    /// transición, o en un estado sin flecha hacia los saltos), los triggers se cancelan y el
     /// Animator se manda directo al clip del salto, para que la animación no salga tarde.
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
     /// (clip espejo), según hacia qué lado gira el cuerpo. Si el Animator no entra al giro poco después,
@@ -80,7 +80,8 @@ namespace MedalloCity.Player
 
         // Si el Animator no entra a un estado de salto en este tiempo (s) después de pedir el salto, se
         // cancelan los triggers y se manda directo al clip del salto. Desde el Blend Tree de pie la flecha
-        // entra en pocos cuadros; si pasa más tiempo, el Animator está en un estado sin flecha al salto.
+        // entra en pocos cuadros; si pasa más tiempo, el Animator está en plena mezcla de otra transición o en
+        // un estado sin flecha al salto.
         private const float JumpTriggerTimeout = 0.12f;
 
         // Duración (s) de la mezcla al forzar la entrada al clip del salto.
@@ -113,11 +114,14 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado del salto corriendo en el Animator Controller (el cuadro que se llama Jump).")]
         [SerializeField] private string runningJumpStateName = "Jump";
 
-        [Tooltip("Nombre exacto del estado del salto en el sitio (el del trigger Jump). Solo se usa como respaldo: si el Animator no entra solo al salto (estaba en un estado sin flecha hacia él), se manda directo a este cuadro. Si el nombre no existe, no hay respaldo para ese salto.")]
+        [Tooltip("Nombre exacto del estado del salto en el sitio (el del trigger Jump). Solo se usa como respaldo: si el Animator no entra solo al salto (estaba en plena mezcla o en un estado sin flecha hacia él), se manda directo a este cuadro. Si el nombre no existe, no hay respaldo para ese salto.")]
         [SerializeField] private string inPlaceJumpStateName = "Jumping";
 
         [Tooltip("Nombre exacto del estado del salto hacia adelante (el del trigger JumpStanding). Solo se usa como respaldo, igual que In Place Jump State Name.")]
         [SerializeField] private string forwardJumpStateName = "Forward Jump";
+
+        [Tooltip("Diagnóstico: si está marcada, cada vez que el respaldo manda el Animator directo al clip del salto sale un aviso amarillo en la Consola (una vez por clip), diciendo desde qué clip estaba. Desmarcada (lo normal), el respaldo funciona igual pero en silencio.")]
+        [SerializeField] private bool logForcedJumps;
 
         [Tooltip("Nombre exacto del estado del giro de 180 en el Animator Controller (el cuadro del clip Running Turn 180).")]
         [SerializeField] private string turnStateName = "Running Turn 180";
@@ -602,9 +606,10 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Vigila los triggers del salto: si poco después de pedirlo el Animator no está en (ni entrando a) un
-        /// estado de salto, es que estaba en un estado sin flecha hacia el salto (Standard Run, Run To Stop,
-        /// Stop Walking, el trote...). Entonces los triggers se cancelan, para que no queden guardados y salgan
-        /// tarde, y el Animator se manda directo al clip del salto.
+        /// estado de salto, es que estaba en plena mezcla de otra transición o en un estado sin flecha hacia
+        /// el salto. Entonces los triggers se cancelan, para que no queden guardados y salgan tarde, y el
+        /// Animator se manda directo al clip del salto. El aviso en la Consola solo sale si logForcedJumps
+        /// está marcada.
         /// </summary>
         private void UpdateJumpTrigger()
         {
@@ -650,15 +655,17 @@ namespace MedalloCity.Player
                 return;
             }
 
-            // Aviso para saber desde qué estado del Animator no había flecha hacia el salto (una vez por clip).
-            AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
-            string clipName = clips.Length > 0 && clips[0].clip != null ? clips[0].clip.name : "?";
-            if (warnedForcedJumpClips.Add(clipName))
+            if (logForcedJumps)
             {
-                Debug.LogWarning(
-                    "PlayerAnimationDriver: el Animator no entró al salto '" + stateName +
-                    "' (estaba en el clip '" + clipName + "', sin flecha hacia el salto). Se forzó la entrada directa. " +
-                    "Si se ve bien, no hace falta hacer nada; si quieres, agrega una flecha con el trigger del salto desde ese estado.", this);
+                // Diagnóstico: desde qué clip no había flecha hacia el salto (una vez por clip).
+                AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
+                string clipName = clips.Length > 0 && clips[0].clip != null ? clips[0].clip.name : "?";
+                if (warnedForcedJumpClips.Add(clipName))
+                {
+                    Debug.LogWarning(
+                        "PlayerAnimationDriver: el Animator no entró al salto '" + stateName +
+                        "' (estaba en el clip '" + clipName + "'). Se forzó la entrada directa.", this);
+                }
             }
 
             animator.CrossFadeInFixedTime(stateHash, ForcedJumpCrossFade, 0);
