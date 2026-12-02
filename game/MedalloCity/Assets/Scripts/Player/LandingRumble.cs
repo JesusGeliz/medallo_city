@@ -13,19 +13,19 @@ namespace MedalloCity.Player
     public sealed class LandingRumble : MonoBehaviour
     {
         [Header("Salto en el sitio (parado)")]
-        [SerializeField, Range(0f, 1f)] private float inPlaceLow = 0.12f;
-        [SerializeField, Range(0f, 1f)] private float inPlaceHigh = 0.10f;
-        [SerializeField, Min(0f)] private float inPlaceSeconds = 0.12f;
+        [SerializeField, Range(0f, 1f)] private float inPlaceLow = 0.06f;
+        [SerializeField, Range(0f, 1f)] private float inPlaceHigh = 0.05f;
+        [SerializeField, Min(0f)] private float inPlaceSeconds = 0.08f;
 
         [Header("Salto caminando (hacia adelante)")]
-        [SerializeField, Range(0f, 1f)] private float forwardLow = 0.16f;
-        [SerializeField, Range(0f, 1f)] private float forwardHigh = 0.13f;
-        [SerializeField, Min(0f)] private float forwardSeconds = 0.13f;
+        [SerializeField, Range(0f, 1f)] private float forwardLow = 0.08f;
+        [SerializeField, Range(0f, 1f)] private float forwardHigh = 0.06f;
+        [SerializeField, Min(0f)] private float forwardSeconds = 0.09f;
 
         [Header("Salto corriendo")]
-        [SerializeField, Range(0f, 1f)] private float runningLow = 0.22f;
-        [SerializeField, Range(0f, 1f)] private float runningHigh = 0.16f;
-        [SerializeField, Min(0f)] private float runningSeconds = 0.15f;
+        [SerializeField, Range(0f, 1f)] private float runningLow = 0.11f;
+        [SerializeField, Range(0f, 1f)] private float runningHigh = 0.08f;
+        [SerializeField, Min(0f)] private float runningSeconds = 0.10f;
 
         private PlayerController player;
         private Gamepad activePad;
