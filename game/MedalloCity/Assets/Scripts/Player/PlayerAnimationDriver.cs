@@ -14,9 +14,9 @@ namespace MedalloCity.Player
     /// (clip espejo), según hacia qué lado gira el cuerpo.
     /// Al agacharse o levantarse cambia el parámetro bool "Crouching".
     /// Al levantarse del agachado para correr sube el bool "CrouchRunStarting", que lleva a la arrancada
-    /// tipo corredor de pista; el bool baja solo al entrar al estado de la arrancada. Mientras suena la
-    /// arrancada y sale de ella, Speed vale crouchRunStartExitSpeed, así el clip conecta directo con la
-    /// animación de correr y no pasa por la de caminar.
+    /// tipo corredor de pista; el bool baja solo al entrar al estado de la arrancada. Mientras el
+    /// Animator está en la arrancada (o entrando o saliendo de ella), Speed vale crouchRunStartExitSpeed,
+    /// así el clip conecta directo con la animación de correr y no pasa por la de caminar.
     /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -67,7 +67,7 @@ namespace MedalloCity.Player
         [Tooltip("Nombre exacto del estado de la arrancada tipo corredor de pista en el Animator Controller (el cuadro del clip Crouched To Sprinting de Mixamo). Se copia tal cual del cuadro, con las mayúsculas y los espacios.")]
         [SerializeField] private string crouchRunStartStateName = "Crouched To Sprinting";
 
-        [Tooltip("Valor que recibe Speed mientras suena la arrancada y sale de ella (m/s). Debe ser la velocidad a la que el Blend Tree de pie ya muestra la carrera completa (6.5, igual que Run Speed del Player Controller). Así la arrancada conecta directo con la animación de correr, sin pasar por la de caminar. Si al salir se ve un trote en vez de carrera, súbelo; si se ve demasiado rápido, bájalo.")]
+        [Tooltip("Valor que recibe Speed mientras el Animator está en la arrancada (o entrando o saliendo de ella) (m/s). Debe ser la velocidad a la que el Blend Tree de pie ya muestra la carrera completa (6.5, igual que Run Speed del Player Controller). Así la arrancada conecta directo con la animación de correr, sin pasar por la de caminar. Si al salir se ve un trote en vez de carrera, súbelo; si se ve demasiado rápido, bájalo.")]
         [SerializeField, Min(0f)] private float crouchRunStartExitSpeed = 6.5f;
 
         private CharacterController controller;
@@ -98,19 +98,28 @@ namespace MedalloCity.Player
                     return false;
                 }
 
-                if (crouchRunStartPending)
-                {
-                    return true;
-                }
-
-                if (animator.GetCurrentAnimatorStateInfo(0).IsName(crouchRunStartStateName))
-                {
-                    return true;
-                }
-
-                return animator.IsInTransition(0)
-                    && animator.GetNextAnimatorStateInfo(0).IsName(crouchRunStartStateName);
+                return crouchRunStartPending || IsInCrouchRunStartClip();
             }
+        }
+
+        /// <summary>
+        /// Verdadero solo cuando el Animator está de verdad en el estado de la arrancada, o entrando o
+        /// saliendo de él (no cuenta el instante en que solo está pedida).
+        /// </summary>
+        private bool IsInCrouchRunStartClip()
+        {
+            if (animator == null || !HasCrouchRunStart)
+            {
+                return false;
+            }
+
+            if (animator.GetCurrentAnimatorStateInfo(0).IsName(crouchRunStartStateName))
+            {
+                return true;
+            }
+
+            return animator.IsInTransition(0)
+                && animator.GetNextAnimatorStateInfo(0).IsName(crouchRunStartStateName);
         }
 
         /// <summary>
@@ -300,7 +309,7 @@ namespace MedalloCity.Player
             horizontalVelocity.y = 0f;
             float actualSpeed = horizontalVelocity.magnitude;
 
-            if (CrouchRunStartActive && actualSpeed < crouchRunStartExitSpeed)
+            if (IsInCrouchRunStartClip() && actualSpeed < crouchRunStartExitSpeed)
             {
                 // Durante la arrancada el cuerpo todavía va lento, pero el clip termina ya corriendo: Speed
                 // vale la velocidad de carrera para que al salir entre directo a la animación de correr.
@@ -329,11 +338,7 @@ namespace MedalloCity.Player
 
             crouchRunStartTimer -= Time.deltaTime;
 
-            bool entered = animator.GetCurrentAnimatorStateInfo(0).IsName(crouchRunStartStateName)
-                || (animator.IsInTransition(0)
-                    && animator.GetNextAnimatorStateInfo(0).IsName(crouchRunStartStateName));
-
-            if (entered || crouchRunStartTimer <= 0f)
+            if (IsInCrouchRunStartClip() || crouchRunStartTimer <= 0f)
             {
                 crouchRunStartPending = false;
                 animator.SetBool(CrouchRunStartingHash, false);
@@ -360,6 +365,13 @@ namespace MedalloCity.Player
             }
 
             animator.SetBool(CrouchingHash, crouching);
+
+            // Si se vuelve a agachar con una arrancada todavía pedida, se cancela: no hay nada que arrancar.
+            if (crouching && crouchRunStartPending)
+            {
+                crouchRunStartPending = false;
+                animator.SetBool(CrouchRunStartingHash, false);
+            }
         }
 
         private void OnTurnedAround(bool mirrored)

@@ -52,6 +52,10 @@ namespace MedalloCity.Player
         // Margen (m/s) para comparar velocidades sin que un redondeo cambie el resultado.
         private const float SpeedEpsilon = 0.01f;
 
+        // Cuánto tiene que subir la intensidad de correr de un cuadro al siguiente para contar como
+        // una petición nueva de correr (un golpe a A, o pulsar correr en el teclado).
+        private const float RunRisingEpsilon = 0.001f;
+
         // Segundos que se espera a que el Animator entre al estado del giro de 180 antes de
         // dar el giro por terminado. Entre el trigger y el cambio de estado pasan unos cuadros.
         private const float TurnEntryGrace = 0.2f;
@@ -166,6 +170,8 @@ namespace MedalloCity.Player
         private bool crouching;
         private bool crouchBraking;
         private bool risingFromCrouch;
+        private float lastRunAmount;
+        private bool crouchRunArmed;
         private float standingHeight;
         private Vector3 standingCenter;
 
@@ -353,14 +359,27 @@ namespace MedalloCity.Player
         /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
         /// un salto, el giro de 180 o la arrancada tipo corredor de pista. Si el cuerpo de colisión se
         /// achica (shrinkColliderWhenCrouching), para levantarse tiene que haber espacio libre encima.
-        /// Agachado, si se empuja la palanca y se pide correr (runAmount mayor que 0), el personaje se
-        /// levanta solo (CrouchRunStarted dispara la arrancada) y acelera hacia la carrera con
-        /// crouchRunAcceleration (risingFromCrouch).
+        /// Agachado, si se empuja la palanca y se pide correr con una petición NUEVA (la intensidad de
+        /// correr sube, o ya se había soltado del todo), el personaje se levanta solo (CrouchRunStarted
+        /// dispara la arrancada) y acelera hacia la carrera con crouchRunAcceleration (risingFromCrouch).
+        /// La intensidad que queda de haber corrido justo antes de agacharse no cuenta como petición.
         /// </summary>
         private void UpdateCrouch(bool grounded, float runAmount)
         {
             bool busy = !grounded || takeoffPending || airborneFromJump || turningAround
                 || (animationDriver != null && animationDriver.CrouchRunStartActive);
+
+            // Petición nueva de correr estando agachado: la intensidad sube, o ya estaba en cero.
+            bool runRising = runAmount > lastRunAmount + RunRisingEpsilon;
+            lastRunAmount = runAmount;
+            if (!crouching)
+            {
+                crouchRunArmed = false;
+            }
+            else if (runAmount <= 0f || runRising)
+            {
+                crouchRunArmed = true;
+            }
 
             if (crouchBraking)
             {
@@ -376,7 +395,8 @@ namespace MedalloCity.Player
             }
 
             // Agachado y pidiendo correr: se levanta (si hay espacio) y acelera hacia la carrera.
-            if (crouching && runAmount > 0f && GameInput.Move.sqrMagnitude > MinInputSqrMagnitude && CanStandUp())
+            if (crouching && crouchRunArmed && runAmount > 0f
+                && GameInput.Move.sqrMagnitude > MinInputSqrMagnitude && CanStandUp())
             {
                 SetCrouching(false);
                 risingFromCrouch = true;
