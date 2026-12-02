@@ -7,7 +7,7 @@ namespace MedalloCity.Player
     /// Va en el objeto raíz (Player), el que tiene el CharacterController. El modelo del personaje
     /// es un hijo con su propio Animator, así que se busca en los hijos.
     /// Cada cuadro envía la velocidad horizontal (m/s) al parámetro "Speed" del Animator,
-    /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco.
+    /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco (más largo agachado).
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
@@ -38,6 +38,9 @@ namespace MedalloCity.Player
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
+
+        [Tooltip("Lo mismo que Speed Damp Time pero mientras se está agachado: segundos que tarda el paso de quieto a caminar agachado (y al revés). Más alto = más fluido. Va junto con Crouch Acceleration del Player Controller.")]
+        [SerializeField, Min(0f)] private float crouchSpeedDampTime = 0.25f;
 
         [Tooltip("Nombres exactos de los estados de salto en el Animator Controller (los cuadros de cada salto). Cada salto nuevo que se agregue al Animator va aquí.")]
         [SerializeField] private string[] jumpStateNames = { "Jumping", "Forward Jump" };
@@ -219,7 +222,8 @@ namespace MedalloCity.Player
             Vector3 horizontalVelocity = controller.velocity;
             horizontalVelocity.y = 0f;
 
-            animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, speedDampTime, Time.deltaTime);
+            float dampTime = playerController.IsCrouching ? crouchSpeedDampTime : speedDampTime;
+            animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, dampTime, Time.deltaTime);
         }
 
         private void OnCrouchChanged(bool crouching)

@@ -107,6 +107,8 @@ namespace MedalloCity.Player
         [Header("Agacharse")]
         [Tooltip("Velocidad (m/s) al caminar agachado. El clip Crouched Walking del Animator está en 1, así que con 1 los pasos coinciden con el avance.")]
         [SerializeField, Min(0f)] private float crouchSpeed = 1f;
+        [Tooltip("Agachado: qué tan rápido arranca y frena el cuerpo al caminar (m/s por segundo). Más bajo = el paso de quieto a caminar agachado es más fluido; más alto = más seco. Con 4 llega a la velocidad de caminar agachado en un cuarto de segundo. Va junto con Crouch Speed Damp Time del Player Animation Driver.")]
+        [SerializeField, Min(0.1f)] private float crouchAcceleration = 4f;
         [Tooltip("Agachado: qué tan rápido gira la dirección de avance y el cuerpo al cambiar de dirección (grados por segundo). Reemplaza a Walk Curve Turn Degrees y a Turn Speed Degrees mientras se camina agachado. Más alto = curva más cerrada y giro más rápido; más bajo = más abierta. Con 360 dar la vuelta completa tarda más o menos medio segundo.")]
         [SerializeField, Min(1f)] private float crouchCurveTurnDegrees = 360f;
         [Tooltip("Si está marcada, el cuerpo de colisión se achica al agacharse (cabe bajo techos bajos y se comprueba techo al levantarse). En las pruebas, Unity reacomoda entonces la raíz de Player unos 10 cm y la cámara da un salto. Desmarcada: el cuerpo no cambia de tamaño y la cámara no salta.")]
@@ -453,13 +455,19 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Aceleración en el piso. Solo la subida hacia correr es gradual: el personaje arranca
-        /// caminando (o agachado) y luego acelera con runAcceleration; justo después de levantarse del
-        /// agachado para correr usa crouchRunAcceleration. Para el resto (arrancar de quieto hasta el
-        /// paso de caminar, frenar, soltar la palanca) se usa la aceleración normal, que es más seca.
+        /// Aceleración en el piso. Agachado, el cuerpo arranca y frena con crouchAcceleration (fluido).
+        /// De pie, solo la subida hacia correr es gradual: el personaje arranca caminando y luego acelera
+        /// con runAcceleration; justo después de levantarse del agachado para correr usa
+        /// crouchRunAcceleration. Para el resto (arrancar de quieto hasta el paso de caminar, frenar,
+        /// soltar la palanca) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
+            if (crouching)
+            {
+                return crouchAcceleration;
+            }
+
             float speed = horizontalVelocity.magnitude;
 
             // El arranque desde el agachado termina al llegar a la velocidad deseada, al soltar la
