@@ -56,6 +56,15 @@ namespace MedalloCity.Player
         // una petición nueva de correr (un golpe a A, o pulsar correr en el teclado).
         private const float RunRisingEpsilon = 0.001f;
 
+        // Trote al frenar corriendo: la caída de velocidad (m/s por segundo) se suaviza con este
+        // tiempo (s); el trote entra cuando la caída suavizada pasa de RunDecelEnterRate y sale cuando
+        // baja de RunDecelStayRate. Solo cuenta si la palanca está suelta o apunta casi hacia donde
+        // se va (diferencia menor que RunDecelMaxAngle grados): un giro cerrado frenando no es trote.
+        private const float RunDecelSmoothTime = 0.1f;
+        private const float RunDecelEnterRate = 0.8f;
+        private const float RunDecelStayRate = 0.2f;
+        private const float RunDecelMaxAngle = 45f;
+
         // Segundos que se espera a que el Animator entre al estado del giro de 180 antes de
         // dar el giro por terminado. Entre el trigger y el cambio de estado pasan unos cuadros.
         private const float TurnEntryGrace = 0.2f;
@@ -132,6 +141,14 @@ namespace MedalloCity.Player
         [Tooltip("Agachado: intensidad de correr (0 a 1) que hay que alcanzar para que se levante con la arrancada de corredor de pista. Cada golpe a A suma 0.2, así que con 0.5 hacen falta unos 3 golpes seguidos; un golpe suelto no hace nada y sigue caminando agachado. Más alto = más golpes; más bajo = menos. Con Shift en el teclado la intensidad es 1, así que arranca de inmediato.")]
         [SerializeField, Range(0.05f, 1f)] private float crouchRunStartRunAmount = 0.5f;
 
+        [Header("Frenar corriendo (trote)")]
+        [Tooltip("Qué tan fuerte frena el cuerpo de pie entre la velocidad de correr y la de caminar, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Con 6, de correr a tope hasta caminar tarda más o menos 0.85 segundos. No afecta a las curvas, a agacharse ni a aterrizar.")]
+        [SerializeField, Min(1f)] private float runBrakeDeceleration = 6f;
+        [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote.")]
+        [SerializeField, Min(0f)] private float runDecelEnterSpeed = 4.5f;
+        [Tooltip("Velocidad (m/s) por debajo de la cual el trote termina y vuelve la animación de caminar. Un poco más que la velocidad de caminar.")]
+        [SerializeField, Min(0f)] private float runDecelExitSpeed = 2f;
+
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
@@ -178,6 +195,9 @@ namespace MedalloCity.Player
         private bool risingFromCrouch;
         private float lastRunAmount;
         private bool crouchRunArmed;
+        private bool runDecelerating;
+        private float previousGroundSpeed;
+        private float smoothedDropRate;
         private float standingHeight;
         private Vector3 standingCenter;
 
@@ -212,6 +232,15 @@ namespace MedalloCity.Player
         public bool IsCrouching
         {
             get { return crouching; }
+        }
+
+        /// <summary>
+        /// Verdadero mientras el personaje, de pie y en el piso, viene corriendo y su velocidad baja de forma
+        /// sostenida (suelta la palanca o baja la intensidad de correr). Sirve para el trote al frenar.
+        /// </summary>
+        public bool IsRunDecelerating
+        {
+            get { return runDecelerating; }
         }
 
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
@@ -268,6 +297,9 @@ namespace MedalloCity.Player
             if (turningAround)
             {
                 curveTurnSign = 0f;
+                runDecelerating = false;
+                smoothedDropRate = 0f;
+                previousGroundSpeed = horizontalVelocity.magnitude;
                 UpdateTurnAround(grounded, desiredDirection);
                 return;
             }
@@ -358,6 +390,8 @@ namespace MedalloCity.Player
             Vector3 velocity = horizontalVelocity + Vector3.up * verticalVelocity;
             controller.Move(velocity * Time.deltaTime);
 
+            UpdateRunDeceleration(freeMovement, desiredDirection);
+
             // En curva (o frenando para agacharse) el cuerpo mira hacia donde va de verdad, no hacia
             // donde apunta la palanca. Agachado el cuerpo gira al menos tan rápido como la curva, para
             // que no se quede atrás de la dirección de avance.
@@ -365,6 +399,47 @@ namespace MedalloCity.Player
                 ? Mathf.Max(turnSpeedDegrees, crouchCurveTurnDegrees)
                 : turnSpeedDegrees;
             TurnTowards(arcing || crouchBraking ? horizontalVelocity : desiredDirection, bodyTurnSpeed);
+        }
+
+        /// <summary>
+        /// Detecta cuándo el personaje, de pie y en el piso, viene corriendo y baja de velocidad (suelta la
+        /// palanca o baja la intensidad de correr): runDecelerating. Entra cuando se venía al menos a
+        /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate; sale cuando la
+        /// velocidad baja de runDecelExitSpeed o la caída baja de RunDecelStayRate. No cuenta durante curvas
+        /// cerradas, agacharse, la arrancada desde agachado, saltos ni el giro de 180.
+        /// </summary>
+        private void UpdateRunDeceleration(bool freeMovement, Vector3 desiredDirection)
+        {
+            float speed = horizontalVelocity.magnitude;
+            float deltaTime = Time.deltaTime;
+            float dropRate = deltaTime > 0f ? (previousGroundSpeed - speed) / deltaTime : 0f;
+            previousGroundSpeed = speed;
+
+            bool straight = desiredDirection.sqrMagnitude < MinInputSqrMagnitude
+                || Vector3.Angle(horizontalVelocity, desiredDirection) < RunDecelMaxAngle;
+            bool allowed = freeMovement && !crouching && !crouchBraking && !risingFromCrouch && straight;
+
+            if (!allowed || speed <= runDecelExitSpeed)
+            {
+                runDecelerating = false;
+                smoothedDropRate = 0f;
+                return;
+            }
+
+            float blend = 1f - Mathf.Exp(-deltaTime / RunDecelSmoothTime);
+            smoothedDropRate = Mathf.Lerp(smoothedDropRate, dropRate, blend);
+
+            if (runDecelerating)
+            {
+                if (smoothedDropRate < RunDecelStayRate)
+                {
+                    runDecelerating = false;
+                }
+            }
+            else if (speed >= runDecelEnterSpeed && smoothedDropRate > RunDecelEnterRate)
+            {
+                runDecelerating = true;
+            }
         }
 
         /// <summary>
@@ -507,11 +582,13 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Aceleración en el piso. Agachado, el cuerpo arranca y frena con crouchAcceleration (fluido).
-        /// De pie, solo la subida hacia correr es gradual: el personaje arranca caminando y luego acelera
+        /// De pie, la subida hacia correr es gradual: el personaje arranca caminando y luego acelera
         /// con runAcceleration. Justo después de levantarse del agachado para correr: con
         /// crouchRunAcceleration mientras suena el clip de la arrancada y con crouchRunExitAcceleration
-        /// después. Para el resto (arrancar de quieto hasta el paso de caminar, frenar, soltar la
-        /// palanca) se usa la aceleración normal, que es más seca.
+        /// después. Bajar de la velocidad de correr hacia la de caminar también es gradual, con
+        /// runBrakeDeceleration (así alcanza a verse el trote). Para el resto (arrancar de quieto hasta el
+        /// paso de caminar, frenar desde el paso de caminar, soltar la palanca caminando) se usa la
+        /// aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -538,6 +615,12 @@ namespace MedalloCity.Player
 
             if (!speedingUpToRun)
             {
+                // Bajando desde la carrera: frenada gradual hasta el paso de caminar.
+                if (speed > walkSpeed + SpeedEpsilon && targetSpeed < speed - SpeedEpsilon)
+                {
+                    return runBrakeDeceleration;
+                }
+
                 return acceleration;
             }
 

@@ -17,6 +17,8 @@ namespace MedalloCity.Player
     /// tipo corredor de pista; el bool baja solo al entrar al estado de la arrancada. Mientras el
     /// Animator está en la arrancada (o entrando o saliendo de ella), Speed vale crouchRunStartExitSpeed,
     /// así el clip conecta directo con la animación de correr y no pasa por la de caminar.
+    /// Mientras el jugador viene corriendo y baja de velocidad, el bool "RunDecelerating" vale verdadero
+    /// (el Animator lo usa para el trote al frenar).
     /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -32,6 +34,7 @@ namespace MedalloCity.Player
         private const string TurnAroundMirrorTriggerName = "TurnAroundMirror";
         private const string CrouchingParameterName = "Crouching";
         private const string CrouchRunStartingParameterName = "CrouchRunStarting";
+        private const string RunDeceleratingParameterName = "RunDecelerating";
 
         // Tope de seguridad: si el Animator no entra al estado de la arrancada en este tiempo (s),
         // el bool CrouchRunStarting se baja igual para que no bloquee el levantarse normal.
@@ -45,6 +48,7 @@ namespace MedalloCity.Player
         private static readonly int TurnAroundMirrorHash = Animator.StringToHash(TurnAroundMirrorTriggerName);
         private static readonly int CrouchingHash = Animator.StringToHash(CrouchingParameterName);
         private static readonly int CrouchRunStartingHash = Animator.StringToHash(CrouchRunStartingParameterName);
+        private static readonly int RunDeceleratingHash = Animator.StringToHash(RunDeceleratingParameterName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -84,6 +88,9 @@ namespace MedalloCity.Player
 
         /// <summary>Verdadero si el Animator tiene el estado de la arrancada y el bool CrouchRunStarting.</summary>
         public bool HasCrouchRunStart { get; private set; }
+
+        /// <summary>Verdadero si el Animator tiene el bool RunDecelerating (trote al frenar corriendo).</summary>
+        public bool HasRunDecelerating { get; private set; }
 
         /// <summary>
         /// Verdadero mientras la arrancada tipo corredor de pista está por empezar, suena o está entrando o
@@ -279,6 +286,15 @@ namespace MedalloCity.Player
                     "' en el Animator: " + (hasStartState ? "sí" : "NO") +
                     ". Parámetro bool '" + CrouchRunStartingParameterName + "': " + (hasStartParameter ? "sí" : "NO") + ".", this);
             }
+
+            HasRunDecelerating = HasBoolParameter(RunDeceleratingHash);
+            if (!HasRunDecelerating)
+            {
+                // Hasta que exista el parámetro, al frenar corriendo no hay trote (todo lo demás funciona igual).
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: el trote al frenar corriendo está apagado. Falta el parámetro bool '" +
+                    RunDeceleratingParameterName + "' en el Animator.", this);
+            }
         }
 
         private void OnEnable()
@@ -319,6 +335,11 @@ namespace MedalloCity.Player
             {
                 float dampTime = playerController.IsCrouching ? crouchSpeedDampTime : speedDampTime;
                 animator.SetFloat(SpeedHash, actualSpeed, dampTime, Time.deltaTime);
+            }
+
+            if (HasRunDecelerating)
+            {
+                animator.SetBool(RunDeceleratingHash, playerController.IsRunDecelerating);
             }
 
             UpdateCrouchRunStart();
