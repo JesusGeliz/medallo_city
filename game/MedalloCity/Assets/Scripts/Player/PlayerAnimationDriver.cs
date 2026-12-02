@@ -661,7 +661,7 @@ namespace MedalloCity.Player
                     "Si se ve bien, no hace falta hacer nada; si quieres, agrega una flecha con el trigger del salto desde ese estado.", this);
             }
 
-            animator.CrossFadeInFixedDuration(stateHash, ForcedJumpCrossFade, 0);
+            animator.CrossFadeInFixedTime(stateHash, ForcedJumpCrossFade, 0);
         }
 
         /// <summary>
