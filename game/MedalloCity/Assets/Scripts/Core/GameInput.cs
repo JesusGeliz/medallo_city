@@ -39,8 +39,12 @@ namespace MedalloCity.Core
         // Con estos valores hacen falta más o menos 2 golpes por segundo para seguir subiendo; con menos
         // golpes la carrera se va apagando hasta caminar.
         private const float RunTapGain = 0.2f;
-        private const float RunTapHoldSeconds = 0.3f;
+        private const float RunTapHoldSeconds = 0.5f;
         private const float RunDecayPerSecond = 0.8f;
+
+        // Si se salta mientras se corre (para saltar se suelta A), la carrera se mantiene este tiempo en
+        // vez de empezar a bajar: así el salto sale corriendo y se sigue corriendo al aterrizar.
+        private const float RunJumpHoldSeconds = 1.3f;
 
         // Desde esta intensidad se considera que "se está corriendo" (por ejemplo, para elegir el salto corriendo).
         private const float RunThreshold = 0.5f;
@@ -48,7 +52,9 @@ namespace MedalloCity.Core
 #if ENABLE_INPUT_SYSTEM
         // Intensidad de carrera del control, subida por los golpes a A.
         private static float gamepadRunAmount;
-        private static float lastRunTapTime = -100f;
+
+        // Hasta cuándo (tiempo sin escala) la carrera no empieza a bajar.
+        private static float runHoldUntil = -100f;
 
         // Cuadro en que se actualizó por última vez la carrera del control: se actualiza una sola vez por
         // cuadro aunque varios scripts lean Run o RunAmount.
@@ -154,8 +160,9 @@ namespace MedalloCity.Core
         /// Intensidad de carrera de 0 (caminar) a 1 (correr a tope). Teclado: mantener Shift izquierdo da 1.
         /// Control: cada golpe al botón A (X en PlayStation, el de abajo) mientras se empuja la palanca sube la
         /// intensidad un poco; si se deja de golpear, baja sola hasta caminar. Mientras más rápido se golpea,
-        /// más rápido se corre. Al soltar la palanca la carrera se corta; cambiar de dirección de golpe, aunque
-        /// la palanca cruce el centro un instante, no la corta.
+        /// más rápido se corre. Saltar mientras se corre mantiene la carrera un rato (RunJumpHoldSeconds).
+        /// Al soltar la palanca la carrera se corta; cambiar de dirección de golpe, aunque la palanca cruce el
+        /// centro un instante, no la corta.
         /// Hay que leerla en todos los cuadros para no perder golpes.
         /// </summary>
         public static float RunAmount
@@ -239,8 +246,9 @@ namespace MedalloCity.Core
 #if ENABLE_INPUT_SYSTEM
         /// <summary>
         /// Actualiza la intensidad de carrera del control una sola vez por cuadro: sube con cada golpe a A
-        /// (solo si se está empujando la palanca), baja sola pasada una pausa corta, y se corta al soltar
-        /// la palanca por más de StickRunReleaseGrace segundos.
+        /// (solo si se está empujando la palanca), se mantiene mientras dure la pausa (tras un golpe o un
+        /// salto corriendo), baja sola después, y se corta al soltar la palanca por más de
+        /// StickRunReleaseGrace segundos.
         /// </summary>
         private static void UpdateGamepadRun()
         {
@@ -268,9 +276,16 @@ namespace MedalloCity.Core
             if (stickMoving && gamepad.buttonSouth.wasPressedThisFrame)
             {
                 gamepadRunAmount = Mathf.Min(1f, gamepadRunAmount + RunTapGain);
-                lastRunTapTime = now;
+                runHoldUntil = Mathf.Max(runHoldUntil, now + RunTapHoldSeconds);
             }
-            else if (now - lastRunTapTime > RunTapHoldSeconds)
+
+            // Saltar corriendo: se suelta A para saltar, y la carrera debe aguantar durante el salto.
+            if (stickMoving && gamepadRunAmount >= RunThreshold && gamepad.buttonWest.wasPressedThisFrame)
+            {
+                runHoldUntil = Mathf.Max(runHoldUntil, now + RunJumpHoldSeconds);
+            }
+
+            if (now > runHoldUntil)
             {
                 gamepadRunAmount = Mathf.Max(0f, gamepadRunAmount - RunDecayPerSecond * Time.unscaledDeltaTime);
             }
