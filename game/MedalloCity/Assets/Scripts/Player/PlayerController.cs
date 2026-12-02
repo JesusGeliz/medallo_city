@@ -71,7 +71,7 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float runSpeed = 6.5f;
         [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca. También se usa para frenar.")]
         [SerializeField, Min(0f)] private float acceleration = 40f;
-        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180 y al empezar a correr agachado.")]
+        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180.")]
         [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
         [Tooltip("Qué tan rápido gira el cuerpo hacia donde va o hacia donde apunta la palanca (grados por segundo). En curvas el cuerpo sigue a la dirección de avance con esta rapidez.")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
@@ -117,6 +117,8 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float crouchStartMaxSpeed = 2f;
         [Tooltip("Qué tan fuerte frena (m/s por segundo) al pulsar agacharse corriendo. Más bajo = frenada más larga. Con 12, de correr a tope hasta agacharse tarda más o menos 0.4 segundos.")]
         [SerializeField, Min(1f)] private float crouchBrakeDeceleration = 12f;
+        [Tooltip("Al levantarse del agachado pidiendo correr: qué tan rápido sube hacia la carrera (m/s por segundo). Más bajo que Run Acceleration = arranque más suave y natural; más alto = más seco. Solo se usa en ese arranque: el arranque normal de correr usa Run Acceleration.")]
+        [SerializeField, Min(0.1f)] private float crouchRunAcceleration = 2.5f;
 
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
@@ -161,6 +163,7 @@ namespace MedalloCity.Player
         private float curveTurnSign;
         private bool crouching;
         private bool crouchBraking;
+        private bool risingFromCrouch;
         private float standingHeight;
         private Vector3 standingCenter;
 
@@ -343,7 +346,7 @@ namespace MedalloCity.Player
         /// un salto o el giro de 180. Si el cuerpo de colisión se achica (shrinkColliderWhenCrouching), para
         /// levantarse tiene que haber espacio libre encima.
         /// Agachado, si se empuja la palanca y se pide correr (runAmount mayor que 0), el personaje se
-        /// levanta solo y arranca con la aceleración gradual de correr.
+        /// levanta solo y arranca acelerando hacia la carrera con crouchRunAcceleration (risingFromCrouch).
         /// </summary>
         private void UpdateCrouch(bool grounded, float runAmount)
         {
@@ -362,10 +365,11 @@ namespace MedalloCity.Player
                 }
             }
 
-            // Agachado y pidiendo correr: se levanta (si hay espacio) y el movimiento normal acelera.
+            // Agachado y pidiendo correr: se levanta (si hay espacio) y acelera hacia la carrera.
             if (crouching && runAmount > 0f && GameInput.Move.sqrMagnitude > MinInputSqrMagnitude && CanStandUp())
             {
                 SetCrouching(false);
+                risingFromCrouch = true;
                 return;
             }
 
@@ -414,6 +418,7 @@ namespace MedalloCity.Player
             }
 
             crouching = value;
+            risingFromCrouch = false;
 
             if (shrinkColliderWhenCrouching)
             {
@@ -448,20 +453,35 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Aceleración en el piso. Solo la subida hacia correr es gradual (runAcceleration): el personaje
-        /// arranca caminando (o agachado) y luego acelera. Para el resto (arrancar de quieto hasta el paso
-        /// de caminar, frenar, soltar la palanca) se usa la aceleración normal, que es más seca.
+        /// Aceleración en el piso. Solo la subida hacia correr es gradual: el personaje arranca
+        /// caminando (o agachado) y luego acelera con runAcceleration; justo después de levantarse del
+        /// agachado para correr usa crouchRunAcceleration. Para el resto (arrancar de quieto hasta el
+        /// paso de caminar, frenar, soltar la palanca) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
             float speed = horizontalVelocity.magnitude;
+
+            // El arranque desde el agachado termina al llegar a la velocidad deseada, al soltar la
+            // palanca o al dejar de pedir correr.
+            if (risingFromCrouch
+                && (!hasInput || targetSpeed <= walkSpeed + SpeedEpsilon || speed >= targetSpeed - SpeedEpsilon))
+            {
+                risingFromCrouch = false;
+            }
+
             float gradualFromSpeed = Mathf.Min(walkSpeed, crouchSpeed);
             bool speedingUpToRun = hasInput
                 && targetSpeed > walkSpeed + SpeedEpsilon
                 && speed >= gradualFromSpeed - SpeedEpsilon
                 && speed < targetSpeed;
 
-            return speedingUpToRun ? runAcceleration : acceleration;
+            if (!speedingUpToRun)
+            {
+                return acceleration;
+            }
+
+            return risingFromCrouch ? crouchRunAcceleration : runAcceleration;
         }
 
         /// <summary>
@@ -549,6 +569,7 @@ namespace MedalloCity.Player
         private void StartTurnAround(Vector3 desiredDirection)
         {
             turningAround = true;
+            risingFromCrouch = false;
             turnElapsed = 0f;
             turnStartYaw = transform.eulerAngles.y;
             float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
@@ -666,6 +687,7 @@ namespace MedalloCity.Player
                     }
 
                     currentJumpKind = kind;
+                    risingFromCrouch = false;
                     Jumped?.Invoke(kind);
 
                     if (delay <= 0f)
