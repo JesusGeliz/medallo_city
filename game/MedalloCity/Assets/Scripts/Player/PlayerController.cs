@@ -108,17 +108,17 @@ namespace MedalloCity.Player
         [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180.")]
         [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
         [Tooltip("Qué tan rápido gira el cuerpo hacia donde va o hacia donde apunta la palanca (grados por segundo). En curvas el cuerpo sigue a la dirección de avance con esta rapidez.")]
-        [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
+        [SerializeField, Min(0f)] private float turnSpeedDegrees = 210f;
 
         [Header("Curvas (caminando y corriendo)")]
-        [Tooltip("Caminando: qué tan rápido gira la dirección de avance al cambiar de lado (grados por segundo). Más bajo = curva más abierta y más pasos; más alto = curva más cerrada. Con 150 y paso de caminar, dar la vuelta completa son unos 2 o 3 pasos.")]
-        [SerializeField, Min(1f)] private float walkCurveTurnDegrees = 150f;
+        [Tooltip("Caminando: qué tan rápido gira la dirección de avance al cambiar de lado (grados por segundo). Más bajo = curva más abierta y más pasos; más alto = curva más cerrada. Valor probado en el juego: 205.")]
+        [SerializeField, Min(1f)] private float walkCurveTurnDegrees = 205f;
         [Tooltip("Qué tan rápido gira la dirección de la carrera a máxima velocidad (grados por segundo). Más bajo = curvas más abiertas. Entre caminar y correr se mezcla con Walk Curve Turn Degrees.")]
-        [SerializeField, Min(1f)] private float runTurnSpeedDegrees = 200f;
+        [SerializeField, Min(1f)] private float runTurnSpeedDegrees = 150f;
         [Tooltip("Solo corriendo: en un giro muy cerrado la velocidad baja a esta fracción (0 a 1) de la deseada: el personaje frena, gira y vuelve a acelerar al salir de la curva. 1 = no frena. Caminando no frena.")]
         [SerializeField, Range(0f, 1f)] private float sharpTurnSpeedFactor = 0.4f;
         [Tooltip("Diferencia de ángulo (grados) entre hacia dónde va y hacia dónde quiere ir, a partir de la cual el giro frena al máximo (Sharp Turn Speed Factor).")]
-        [SerializeField, Range(30f, 180f)] private float sharpTurnAngle = 120f;
+        [SerializeField, Range(30f, 180f)] private float sharpTurnAngle = 112f;
 
         [Header("Giro de 180 grados corriendo")]
         [Tooltip("Velocidad mínima (m/s) para que, al empujar hacia el lado contrario, dé la vuelta con la animación Running Turn 180. Por debajo gira con las curvas normales.")]
@@ -126,25 +126,25 @@ namespace MedalloCity.Player
         [Tooltip("Diferencia de ángulo (grados) entre hacia dónde corre y hacia dónde se empuja a partir de la cual da la vuelta con la animación. Más bajo = la usa en giros menos cerrados.")]
         [SerializeField, Range(90f, 180f)] private float turnAroundAngle = 140f;
         [Tooltip("Solo se usa si el Animator no tiene el estado Running Turn 180: duración del giro en segundos. Normalmente el giro dura lo que dura la animación.")]
-        [SerializeField, Min(0.1f)] private float turnAroundDuration = 0.67f;
+        [SerializeField, Min(0.1f)] private float turnAroundDuration = 1.4f;
         [Tooltip("Segundos desde que empieza el giro hasta que el cuerpo empieza a girar.")]
-        [SerializeField, Min(0f)] private float turnRotationDelay = 0.05f;
+        [SerializeField, Min(0f)] private float turnRotationDelay = 0.25f;
         [Tooltip("Segundos que tarda el cuerpo en dar la vuelta completa. Más alto = giro más lento. La animación dura unos 0.67 s (dividido por la velocidad del clip en el Animator).")]
-        [SerializeField, Min(0.05f)] private float turnRotationDuration = 0.5f;
+        [SerializeField, Min(0.05f)] private float turnRotationDuration = 0.9f;
         [Tooltip("Qué tan fuerte frena el cuerpo al empezar el giro, hasta paso de caminar (m/s por segundo). Durante la vuelta avanza caminando hacia donde mira.")]
         [SerializeField, Min(0f)] private float turnAroundBraking = 25f;
         [Tooltip("Segundos después de un giro en los que no se acepta otro.")]
         [SerializeField, Min(0f)] private float turnAroundCooldown = 0.4f;
         [Tooltip("Marca esta casilla si el pie de apoyo patina en los giros hacia los dos lados: intercambia qué clip (original o espejo) se usa para cada lado.")]
-        [SerializeField] private bool swapTurnClips;
+        [SerializeField] private bool swapTurnClips = true;
 
         [Header("Agacharse")]
         [Tooltip("Velocidad (m/s) al caminar agachado. El clip Crouched Walking del Animator está en 1, así que con 1 los pasos coinciden con el avance.")]
         [SerializeField, Min(0f)] private float crouchSpeed = 1f;
         [Tooltip("Agachado: qué tan rápido arranca y frena el cuerpo al caminar (m/s por segundo). Más bajo = el paso de quieto a caminar agachado es más fluido; más alto = más seco. Con 4 llega a la velocidad de caminar agachado en un cuarto de segundo. Va junto con Crouch Speed Damp Time del Player Animation Driver.")]
         [SerializeField, Min(0.1f)] private float crouchAcceleration = 4f;
-        [Tooltip("Agachado: qué tan rápido gira la dirección de avance y el cuerpo al cambiar de dirección (grados por segundo). Reemplaza a Walk Curve Turn Degrees y a Turn Speed Degrees mientras se camina agachado. Más alto = curva más cerrada y giro más rápido; más bajo = más abierta. Con 360 dar la vuelta completa tarda más o menos medio segundo.")]
-        [SerializeField, Min(1f)] private float crouchCurveTurnDegrees = 360f;
+        [Tooltip("Agachado: qué tan rápido gira la dirección de avance y el cuerpo al cambiar de dirección (grados por segundo). Reemplaza a Walk Curve Turn Degrees y a Turn Speed Degrees mientras se camina agachado. Más alto = curva más cerrada y giro más rápido; más bajo = más abierta. Valor probado en el juego: 300.")]
+        [SerializeField, Min(1f)] private float crouchCurveTurnDegrees = 300f;
         [Tooltip("Si está marcada, el cuerpo de colisión se achica al agacharse (cabe bajo techos bajos y se comprueba techo al levantarse). En las pruebas, Unity reacomoda entonces la raíz de Player unos 10 cm y la cámara da un salto. Desmarcada: el cuerpo no cambia de tamaño y la cámara no salta.")]
         [SerializeField] private bool shrinkColliderWhenCrouching;
         [Tooltip("Solo si Shrink Collider When Crouching está marcada: altura del cuerpo agachado (colisión) como fracción de la altura de pie.")]
@@ -154,21 +154,21 @@ namespace MedalloCity.Player
         [Tooltip("Qué tan fuerte frena (m/s por segundo) al pulsar agacharse corriendo. Más bajo = frenada más larga. Con 12, de correr a tope hasta agacharse tarda más o menos 0.4 segundos.")]
         [SerializeField, Min(1f)] private float crouchBrakeDeceleration = 12f;
         [Tooltip("Arrancada de corredor de pista, MIENTRAS suena el clip: qué tan rápido sube el cuerpo desde el paso agachado hasta Crouch Run Start Body Speed (m/s por segundo). Más bajo = el cuerpo se separa más despacio del suelo; más alto = más seco.")]
-        [SerializeField, Min(0.1f)] private float crouchRunAcceleration = 2.5f;
+        [SerializeField, Min(0.1f)] private float crouchRunAcceleration = 8f;
         [Tooltip("Arrancada de corredor de pista: velocidad máxima del cuerpo (m/s) mientras suena el clip de la arrancada. Debe parecerse a lo que avanzan las piernas del clip. Al terminar el clip, el cuerpo sube desde aquí hasta correr con Crouch Run Exit Acceleration. Más bajo = sale más lento del clip; más alto = más cerca de la carrera. Se ajusta probando.")]
-        [SerializeField, Min(0f)] private float crouchRunStartBodySpeed = 2.5f;
-        [Tooltip("Arrancada de corredor de pista, AL TERMINAR el clip: qué tan rápido sube el cuerpo hasta la carrera completa (m/s por segundo). Más bajo = sube más gradual y natural; más alto = más seco. Con 4, de 2.5 a 6.5 m/s tarda más o menos 1 segundo.")]
-        [SerializeField, Min(0.1f)] private float crouchRunExitAcceleration = 4f;
+        [SerializeField, Min(0f)] private float crouchRunStartBodySpeed = 5f;
+        [Tooltip("Arrancada de corredor de pista, AL TERMINAR el clip: qué tan rápido sube el cuerpo hasta la carrera completa (m/s por segundo). Más bajo = sube más gradual y natural; más alto = más seco. Valor probado en el juego: 5.")]
+        [SerializeField, Min(0.1f)] private float crouchRunExitAcceleration = 5f;
         [Tooltip("Agachado: intensidad de correr (0 a 1) que hay que alcanzar para que se levante con la arrancada de corredor de pista. Cada golpe a A suma 0.2, así que con 0.5 hacen falta unos 3 golpes seguidos; un golpe suelto no hace nada y sigue caminando agachado. Más alto = más golpes; más bajo = menos. Con Shift en el teclado la intensidad es 1, así que arranca de inmediato.")]
         [SerializeField, Range(0.05f, 1f)] private float crouchRunStartRunAmount = 0.5f;
 
         [Header("Frenar corriendo (trote)")]
-        [Tooltip("Qué tan fuerte frena el cuerpo de pie al bajar de la velocidad de correr, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Al soltar la palanca la frenada suave sigue hasta parar del todo. Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Con 6, de correr a tope hasta caminar tarda más o menos 0.85 segundos, y hasta parar 1.1 segundos. No afecta a las curvas, a agacharse ni a aterrizar.")]
-        [SerializeField, Min(1f)] private float runBrakeDeceleration = 6f;
+        [Tooltip("Qué tan fuerte frena el cuerpo de pie al bajar de la velocidad de correr, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Al soltar la palanca la frenada suave sigue hasta parar del todo. Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Valor probado en el juego: 2.5. No afecta a las curvas, a agacharse ni a aterrizar.")]
+        [SerializeField, Min(1f)] private float runBrakeDeceleration = 2.5f;
         [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote. Después de aterrizar de un salto corriendo la velocidad de entrada baja a la del salto en el aire (Running Jump Max Speed menos un margen).")]
-        [SerializeField, Min(0f)] private float runDecelEnterSpeed = 4.5f;
+        [SerializeField, Min(0f)] private float runDecelEnterSpeed = 5.25f;
         [Tooltip("Velocidad (m/s) por debajo de la cual el trote termina y vuelve la animación de caminar. Un poco más que la velocidad de caminar. Si la palanca está suelta, al terminar el trote empieza el último paso (Run to Stop).")]
-        [SerializeField, Min(0f)] private float runDecelExitSpeed = 2f;
+        [SerializeField, Min(0f)] private float runDecelExitSpeed = 3.4f;
         [Tooltip("Último paso al parar corriendo (Run to Stop): segundos que tarda el cuerpo en parar del todo desde que termina el trote con la palanca suelta (el cuerpo frena de forma pareja durante ese tiempo). Debe parecerse a lo que dura el movimiento de las piernas en el clip: más corto = el cuerpo para antes y los últimos pasos patinan en el sitio; más largo = el cuerpo sigue avanzando cuando las piernas ya pararon. Se ajusta probando junto con Run To Stop End Fraction del Player Animation Driver.")]
         [SerializeField, Min(0.1f)] private float runToStopDuration = 0.8f;
 
@@ -176,7 +176,7 @@ namespace MedalloCity.Player
         [Tooltip("Velocidad mínima (m/s) a la que, acelerando de caminar hacia correr, entra el trote de arranque del Animator (parámetro RunAccelerating, estado Standard Run). Debe ser un poco más que la de caminar. Con 2.2 entra con dos golpes a A seguidos; más alto = entra más tarde, ya casi corriendo. También marca cuándo, después de aterrizar de un salto corriendo, se considera que se volvió a arrancar de caminar (y el trote de arranque vuelve a poder entrar).")]
         [SerializeField, Min(0f)] private float runAccelEnterSpeed = 2.2f;
         [Tooltip("Velocidad (m/s) a partir de la cual el trote de arranque termina y el Animator vuelve al Blend Tree de pie para correr. Debajo de la de correr (6.5). Más bajo = el trote dura menos; más alto = dura más, pero el Blend Tree ya viene muy cerca de la carrera. Se ajusta probando junto con la mezcla de salida del Animator.")]
-        [SerializeField, Min(0f)] private float runAccelExitSpeed = 4.5f;
+        [SerializeField, Min(0f)] private float runAccelExitSpeed = 6f;
 
         [Header("Frenar caminando")]
         [Tooltip("Velocidad mínima (m/s) con la que se viene caminando para que, al soltar la palanca, salga la animación Stop Walking. Por debajo (arrancando o casi quieto) no hay frenado animado.")]
@@ -185,11 +185,11 @@ namespace MedalloCity.Player
         [SerializeField, Min(0.1f)] private float walkStopDuration = 0.9f;
 
         [Header("Salto y gravedad")]
-        [SerializeField, Min(0f)] private float jumpHeight = 1f;
+        [SerializeField, Min(0f)] private float jumpHeight = 1.6f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
-        [SerializeField] private float gravity = -20f;
+        [SerializeField] private float gravity = -40f;
         [Tooltip("Salto en el sitio (sin empujar la palanca ni W A S D): segundos entre pulsar saltar y que el cuerpo despegue. Es el tiempo de la flexión de rodillas de la animación. 0 = despega al instante.")]
-        [SerializeField, Min(0f)] private float takeoffDelay = 0.69f;
+        [SerializeField, Min(0f)] private float takeoffDelay = 0.72f;
         [Tooltip("Salto hacia adelante (con la palanca o W A S D empujados): igual que Takeoff Delay pero para la animación Forward Jump. Se ajusta probando.")]
         [SerializeField, Min(0f)] private float forwardTakeoffDelay = 0.4f;
         [Tooltip("Salto corriendo: igual que Takeoff Delay pero para la animación del salto corriendo. Se ajusta probando.")]
@@ -203,7 +203,7 @@ namespace MedalloCity.Player
         [Tooltip("Velocidad máxima horizontal en el aire para el salto corriendo (m/s). Un poco más que Jump Max Speed, para que llegue más lejos sin exagerar. Si se suelta la palanca en el aire, el cuerpo conserva esta velocidad hasta aterrizar.")]
         [SerializeField, Min(0f)] private float runningJumpMaxSpeed = 4.5f;
         [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue (m/s por segundo). Más alto = se detiene antes y patina menos.")]
-        [SerializeField, Min(0f)] private float takeoffBraking = 15f;
+        [SerializeField, Min(0f)] private float takeoffBraking = 10f;
         [Tooltip("Qué tan rápido se detiene el cuerpo al aterrizar, para no deslizarse con la velocidad que traía del aire (m/s por segundo). Más alto = frena más de golpe.")]
         [SerializeField, Min(0f)] private float landingBraking = 200f;
         [Tooltip("Después de aterrizar, el cuerpo vuelve a poder moverse cuando la animación de salto lleva esta parte de su recorrido (0 a 1). 0.7 = recupera el control cuando falta el 30 %. Más bajo = recupera el control antes, pero puede patinar.")]
