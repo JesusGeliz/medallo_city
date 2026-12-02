@@ -73,9 +73,11 @@ namespace MedalloCity.Player
         private const float RunDecelMaxAngle = 45f;
 
         // Después de aterrizar de un salto corriendo la velocidad es la del aire (runningJumpMaxSpeed), por
-        // debajo de runDecelEnterSpeed: para que el trote al frenar igual entre, la velocidad de entrada baja a
-        // runningJumpMaxSpeed menos este margen (m/s).
-        private const float PostJumpDecelEnterMargin = 0.2f;
+        // debajo de runDecelEnterSpeed y bajando con la frenada suave: para que el trote al frenar igual entre,
+        // la velocidad de entrada baja a runningJumpMaxSpeed menos este margen (m/s) y la espera de entrada
+        // se acorta a PostJumpDecelEnterDelay segundos (si no, el cuerpo bajaría del umbral antes de cumplirla).
+        private const float PostJumpDecelEnterMargin = 0.5f;
+        private const float PostJumpDecelEnterDelay = 0.05f;
 
         // Trote de arranque al acelerar de caminar a correr: solo cuenta si la dirección de avance y la de
         // la palanca difieren menos que este ángulo (un giro cerrado no es arranque), y entra después de
@@ -198,7 +200,7 @@ namespace MedalloCity.Player
         [Header("Salto: avance horizontal")]
         [Tooltip("Velocidad máxima horizontal en el aire (m/s). Salto parado: avanza más o menos un paso. Corriendo: llega un poco más lejos, sin exagerar.")]
         [SerializeField, Min(0f)] private float jumpMaxSpeed = 3f;
-        [Tooltip("Velocidad máxima horizontal en el aire para el salto corriendo (m/s). Un poco más que Jump Max Speed, para que llegue más lejos sin exagerar.")]
+        [Tooltip("Velocidad máxima horizontal en el aire para el salto corriendo (m/s). Un poco más que Jump Max Speed, para que llegue más lejos sin exagerar. Si se suelta la palanca en el aire, el cuerpo conserva esta velocidad hasta aterrizar.")]
         [SerializeField, Min(0f)] private float runningJumpMaxSpeed = 4.5f;
         [Tooltip("Qué tan rápido se detiene el cuerpo durante la flexión previa al despegue (m/s por segundo). Más alto = se detiene antes y patina menos.")]
         [SerializeField, Min(0f)] private float takeoffBraking = 15f;
@@ -394,6 +396,10 @@ namespace MedalloCity.Player
             // Solo en ese caso se aplican las curvas y el arranque gradual.
             bool freeMovement = false;
 
+            // Verdadero en un salto corriendo (flexión previa o aire) cuando no hay palanca: el cuerpo no
+            // frena, conserva su velocidad (topada en runningJumpMaxSpeed) para aterrizar todavía corriendo.
+            bool keepAirSpeed = false;
+
             // Mientras las piernas están quietas el cuerpo tampoco avanza: si no, patina.
             // Eso pasa en la flexión previa al despegue, y al aterrizar: siempre durante el
             // respiro (recoveryTimer), y después hasta que la animación de salto llegue a
@@ -412,6 +418,7 @@ namespace MedalloCity.Player
                 if (runningJump)
                 {
                     targetSpeed = Mathf.Min(targetSpeed, runningJumpMaxSpeed);
+                    keepAirSpeed = !hasMoveInput;
                 }
                 else
                 {
@@ -429,6 +436,7 @@ namespace MedalloCity.Player
             {
                 // En el aire no se puede ir más rápido que el límite del tipo de salto.
                 targetSpeed = Mathf.Min(targetSpeed, runningJump ? runningJumpMaxSpeed : jumpMaxSpeed);
+                keepAirSpeed = runningJump && !hasMoveInput;
             }
             else
             {
@@ -476,9 +484,17 @@ namespace MedalloCity.Player
             else
             {
                 curveTurnSign = 0f;
-                Vector3 targetVelocity = desiredDirection * targetSpeed;
-                horizontalVelocity = Vector3.MoveTowards(
-                    horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+                if (keepAirSpeed)
+                {
+                    // Palanca suelta en un salto corriendo: sin frenar, solo se limita a la velocidad del salto.
+                    horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, runningJumpMaxSpeed);
+                }
+                else
+                {
+                    Vector3 targetVelocity = desiredDirection * targetSpeed;
+                    horizontalVelocity = Vector3.MoveTowards(
+                        horizontalVelocity, targetVelocity, currentAcceleration * Time.deltaTime);
+                }
             }
 
             verticalVelocity += gravity * Time.deltaTime;
@@ -543,10 +559,11 @@ namespace MedalloCity.Player
         /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate durante
         /// RunDecelEnterDelay segundos seguidos; sale cuando la velocidad baja de runDecelExitSpeed o la
         /// caída baja de RunDecelStayRate. Después de aterrizar de un salto corriendo (postRunJump) la
-        /// velocidad de entrada baja a la del salto en el aire (runningJumpMaxSpeed menos un margen), porque
-        /// el cuerpo ya no vuelve a la velocidad de carrera. No cuenta durante curvas cerradas, agacharse, la
-        /// arrancada desde agachado, saltos ni el giro de 180. Si el trote termina porque la velocidad bajó
-        /// de runDecelExitSpeed con la palanca suelta, empieza el último paso (Run to Stop).
+        /// velocidad de entrada baja a la del salto en el aire (runningJumpMaxSpeed menos un margen) y la espera
+        /// se acorta, porque el cuerpo ya no vuelve a la velocidad de carrera y baja con la frenada suave. No
+        /// cuenta durante curvas cerradas, agacharse, la arrancada desde agachado, saltos ni el giro de 180.
+        /// Si el trote termina porque la velocidad bajó de runDecelExitSpeed con la palanca suelta, empieza el
+        /// último paso (Run to Stop).
         /// </summary>
         private void UpdateRunDeceleration(bool freeMovement, Vector3 desiredDirection)
         {
@@ -579,6 +596,7 @@ namespace MedalloCity.Player
             float enterSpeed = postRunJump
                 ? Mathf.Min(runDecelEnterSpeed, runningJumpMaxSpeed - PostJumpDecelEnterMargin)
                 : runDecelEnterSpeed;
+            float enterDelay = postRunJump ? PostJumpDecelEnterDelay : RunDecelEnterDelay;
 
             float blend = 1f - Mathf.Exp(-deltaTime / RunDecelSmoothTime);
             smoothedDropRate = Mathf.Lerp(smoothedDropRate, dropRate, blend);
@@ -594,7 +612,7 @@ namespace MedalloCity.Player
             else if (speed >= enterSpeed && smoothedDropRate > RunDecelEnterRate)
             {
                 runDecelHold += deltaTime;
-                if (runDecelHold >= RunDecelEnterDelay)
+                if (runDecelHold >= enterDelay)
                 {
                     runDecelerating = true;
                 }
