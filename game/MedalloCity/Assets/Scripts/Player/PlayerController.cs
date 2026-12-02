@@ -107,6 +107,8 @@ namespace MedalloCity.Player
         [Header("Agacharse")]
         [Tooltip("Velocidad (m/s) al caminar agachado. El clip Crouched Walking del Animator está en 1, así que con 1 los pasos coinciden con el avance.")]
         [SerializeField, Min(0f)] private float crouchSpeed = 1f;
+        [Tooltip("Agachado: qué tan rápido gira la dirección de avance y el cuerpo al cambiar de dirección (grados por segundo). Reemplaza a Walk Curve Turn Degrees y a Turn Speed Degrees mientras se camina agachado. Más alto = curva más cerrada y giro más rápido; más bajo = más abierta. Con 360 dar la vuelta completa tarda más o menos medio segundo.")]
+        [SerializeField, Min(1f)] private float crouchCurveTurnDegrees = 360f;
         [Tooltip("Si está marcada, el cuerpo de colisión se achica al agacharse (cabe bajo techos bajos y se comprueba techo al levantarse). En las pruebas, Unity reacomoda entonces la raíz de Player unos 10 cm y la cámara da un salto. Desmarcada: el cuerpo no cambia de tamaño y la cámara no salta.")]
         [SerializeField] private bool shrinkColliderWhenCrouching;
         [Tooltip("Solo si Shrink Collider When Crouching está marcada: altura del cuerpo agachado (colisión) como fracción de la altura de pie.")]
@@ -327,8 +329,12 @@ namespace MedalloCity.Player
             controller.Move(velocity * Time.deltaTime);
 
             // En curva (o frenando para agacharse) el cuerpo mira hacia donde va de verdad, no hacia
-            // donde apunta la palanca.
-            TurnTowards(arcing || crouchBraking ? horizontalVelocity : desiredDirection);
+            // donde apunta la palanca. Agachado el cuerpo gira al menos tan rápido como la curva, para
+            // que no se quede atrás de la dirección de avance.
+            float bodyTurnSpeed = crouching
+                ? Mathf.Max(turnSpeedDegrees, crouchCurveTurnDegrees)
+                : turnSpeedDegrees;
+            TurnTowards(arcing || crouchBraking ? horizontalVelocity : desiredDirection, bodyTurnSpeed);
         }
 
         /// <summary>
@@ -460,7 +466,8 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Gira la velocidad hacia la dirección deseada con un límite de grados por segundo (el de
-        /// caminar o el de correr, mezclados según la velocidad) y ajusta la rapidez por separado.
+        /// caminar o el de correr, mezclados según la velocidad; agachado, crouchCurveTurnDegrees) y ajusta
+        /// la rapidez por separado.
         /// Caminando la rapidez no baja: da una curva cerrada con unos pasos. Corriendo, en un giro
         /// cerrado la rapidez deseada baja, así que el personaje frena, gira y vuelve a acelerar.
         /// Si la palanca apunta casi al lado contrario, el sentido de giro se fija (curveTurnSign) para
@@ -470,7 +477,9 @@ namespace MedalloCity.Player
         {
             float speed = horizontalVelocity.magnitude;
             float speedT = Mathf.InverseLerp(walkSpeed, runSpeed, speed);
-            float turnRate = Mathf.Lerp(walkCurveTurnDegrees, runTurnSpeedDegrees, speedT);
+            float turnRate = crouching
+                ? crouchCurveTurnDegrees
+                : Mathf.Lerp(walkCurveTurnDegrees, runTurnSpeedDegrees, speedT);
 
             float signedAngle = Vector3.SignedAngle(horizontalVelocity, desiredDirection, Vector3.up);
             float absAngle = Mathf.Abs(signedAngle);
@@ -726,7 +735,7 @@ namespace MedalloCity.Player
             return forward * input.y + right * input.x;
         }
 
-        private void TurnTowards(Vector3 direction)
+        private void TurnTowards(Vector3 direction, float degreesPerSecond)
         {
             if (direction.sqrMagnitude < MinInputSqrMagnitude)
             {
@@ -735,7 +744,7 @@ namespace MedalloCity.Player
 
             Quaternion targetRotation = Quaternion.LookRotation(direction, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(
-                transform.rotation, targetRotation, turnSpeedDegrees * Time.deltaTime);
+                transform.rotation, targetRotation, degreesPerSecond * Time.deltaTime);
         }
     }
 }
