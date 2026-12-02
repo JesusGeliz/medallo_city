@@ -142,7 +142,7 @@ namespace MedalloCity.Player
         [SerializeField, Range(0.05f, 1f)] private float crouchRunStartRunAmount = 0.5f;
 
         [Header("Frenar corriendo (trote)")]
-        [Tooltip("Qué tan fuerte frena el cuerpo de pie entre la velocidad de correr y la de caminar, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Con 6, de correr a tope hasta caminar tarda más o menos 0.85 segundos. No afecta a las curvas, a agacharse ni a aterrizar.")]
+        [Tooltip("Qué tan fuerte frena el cuerpo de pie al bajar de la velocidad de correr, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Al soltar la palanca la frenada suave sigue hasta parar del todo. Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Con 6, de correr a tope hasta caminar tarda más o menos 0.85 segundos, y hasta parar 1.1 segundos. No afecta a las curvas, a agacharse ni a aterrizar.")]
         [SerializeField, Min(1f)] private float runBrakeDeceleration = 6f;
         [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote.")]
         [SerializeField, Min(0f)] private float runDecelEnterSpeed = 4.5f;
@@ -196,6 +196,7 @@ namespace MedalloCity.Player
         private float lastRunAmount;
         private bool crouchRunArmed;
         private bool runDecelerating;
+        private bool brakingFromRun;
         private float previousGroundSpeed;
         private float smoothedDropRate;
         private float standingHeight;
@@ -541,6 +542,7 @@ namespace MedalloCity.Player
 
             crouching = value;
             risingFromCrouch = false;
+            brakingFromRun = false;
 
             if (shrinkColliderWhenCrouching)
             {
@@ -586,9 +588,10 @@ namespace MedalloCity.Player
         /// con runAcceleration. Justo después de levantarse del agachado para correr: con
         /// crouchRunAcceleration mientras suena el clip de la arrancada y con crouchRunExitAcceleration
         /// después. Bajar de la velocidad de correr hacia la de caminar también es gradual, con
-        /// runBrakeDeceleration (así alcanza a verse el trote). Para el resto (arrancar de quieto hasta el
-        /// paso de caminar, frenar desde el paso de caminar, soltar la palanca caminando) se usa la
-        /// aceleración normal, que es más seca.
+        /// runBrakeDeceleration (así alcanza a verse el trote); si además se soltó la palanca, esa frenada
+        /// suave sigue hasta parar del todo (brakingFromRun), en vez de caer de golpe desde el paso de
+        /// caminar. Para el resto (arrancar de quieto hasta el paso de caminar, frenar desde el paso de
+        /// caminar, soltar la palanca caminando) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
@@ -598,6 +601,12 @@ namespace MedalloCity.Player
             }
 
             float speed = horizontalVelocity.magnitude;
+
+            // La frenada que viene de correr termina al parar o al volver a empujar la palanca.
+            if (brakingFromRun && (hasInput || speed <= SpeedEpsilon))
+            {
+                brakingFromRun = false;
+            }
 
             // El arranque desde el agachado termina al llegar a la velocidad deseada, al soltar la
             // palanca o al dejar de pedir correr.
@@ -615,8 +624,19 @@ namespace MedalloCity.Player
 
             if (!speedingUpToRun)
             {
-                // Bajando desde la carrera: frenada gradual hasta el paso de caminar.
+                // Bajando desde la carrera: frenada gradual.
                 if (speed > walkSpeed + SpeedEpsilon && targetSpeed < speed - SpeedEpsilon)
+                {
+                    if (!hasInput)
+                    {
+                        brakingFromRun = true;
+                    }
+
+                    return runBrakeDeceleration;
+                }
+
+                // Palanca suelta viniendo de correr: la frenada suave sigue hasta parar.
+                if (brakingFromRun)
                 {
                     return runBrakeDeceleration;
                 }
@@ -670,16 +690,21 @@ namespace MedalloCity.Player
             float step = Mathf.Clamp(signedAngle, -maxStep, maxStep);
             horizontalVelocity = Quaternion.AngleAxis(step, Vector3.up) * horizontalVelocity;
 
+            float remainingAngle = Vector3.Angle(horizontalVelocity, desiredDirection);
             float curveSpeed = targetSpeed * Mathf.Clamp01(desiredDirection.magnitude);
             if (targetSpeed > walkSpeed + SpeedEpsilon)
             {
-                float remainingAngle = Vector3.Angle(horizontalVelocity, desiredDirection);
                 float sharpness = Mathf.InverseLerp(CurveBrakeStartAngle, sharpTurnAngle, remainingAngle);
                 curveSpeed *= Mathf.Lerp(1f, sharpTurnSpeedFactor, sharpness);
             }
 
-            // Frenar en el giro es rápido; volver a acelerar al salir de la curva usa la aceleración recibida.
-            float rate = curveSpeed < speed ? Mathf.Max(currentAcceleration, acceleration) : currentAcceleration;
+            // Frenar en un giro real es rápido; volver a acelerar al salir de la curva usa la aceleración
+            // recibida. Si la dirección ya está casi alineada (bajar de velocidad en línea recta), se respeta
+            // la aceleración recibida, para que la frenada gradual de correr a caminar no se salte.
+            bool realTurn = remainingAngle >= CurveBrakeStartAngle || crouching;
+            float rate = curveSpeed < speed && realTurn
+                ? Mathf.Max(currentAcceleration, acceleration)
+                : currentAcceleration;
             float newSpeed = Mathf.MoveTowards(speed, curveSpeed, rate * Time.deltaTime);
             horizontalVelocity = horizontalVelocity.normalized * newSpeed;
         }
@@ -718,6 +743,7 @@ namespace MedalloCity.Player
         {
             turningAround = true;
             risingFromCrouch = false;
+            brakingFromRun = false;
             turnElapsed = 0f;
             turnStartYaw = transform.eulerAngles.y;
             float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
@@ -836,6 +862,7 @@ namespace MedalloCity.Player
 
                     currentJumpKind = kind;
                     risingFromCrouch = false;
+                    brakingFromRun = false;
                     Jumped?.Invoke(kind);
 
                     if (delay <= 0f)
