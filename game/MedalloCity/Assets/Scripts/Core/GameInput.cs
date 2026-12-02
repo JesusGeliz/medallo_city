@@ -211,6 +211,28 @@ namespace MedalloCity.Core
             }
         }
 
+        /// <summary>
+        /// Verdadero solo en el cuadro en que se presiona agacharse (un toque agacha y otro levanta): tecla C, o
+        /// el botón de la derecha del control (B en Xbox, Círculo en PlayStation).
+        /// </summary>
+        public static bool CrouchPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                Keyboard keyboard = Keyboard.current;
+                Gamepad gamepad = Gamepad.current;
+                bool keyboardCrouch = keyboard != null && keyboard.cKey.wasPressedThisFrame;
+                bool gamepadCrouch = gamepad != null && gamepad.buttonEast.wasPressedThisFrame;
+                return keyboardCrouch || gamepadCrouch;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                return Input.GetKeyDown(KeyCode.C);
+#else
+                return false;
+#endif
+            }
+        }
+
         /// <summary>Verdadero solo en el cuadro en que se presiona Escape (liberar el mouse).</summary>
         public static bool ReleaseCursorPressed
         {

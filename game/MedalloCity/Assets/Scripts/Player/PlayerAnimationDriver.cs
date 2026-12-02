@@ -12,6 +12,7 @@ namespace MedalloCity.Player
     /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
     /// (clip espejo), según hacia qué lado gira el cuerpo.
+    /// Al agacharse o levantarse cambia el parámetro bool "Crouching".
     /// El Animator no aplica root motion: el cuerpo lo mueve y lo gira el código.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -25,6 +26,7 @@ namespace MedalloCity.Player
         private const string JumpRunningTriggerName = "JumpRunning";
         private const string TurnAroundTriggerName = "TurnAround";
         private const string TurnAroundMirrorTriggerName = "TurnAroundMirror";
+        private const string CrouchingParameterName = "Crouching";
 
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
@@ -32,6 +34,7 @@ namespace MedalloCity.Player
         private static readonly int JumpRunningHash = Animator.StringToHash(JumpRunningTriggerName);
         private static readonly int TurnAroundHash = Animator.StringToHash(TurnAroundTriggerName);
         private static readonly int TurnAroundMirrorHash = Animator.StringToHash(TurnAroundMirrorTriggerName);
+        private static readonly int CrouchingHash = Animator.StringToHash(CrouchingParameterName);
 
         [Tooltip("Segundos que tarda en acercarse al valor real de velocidad. Más alto = transición más suave.")]
         [SerializeField, Min(0f)] private float speedDampTime = 0.1f;
@@ -46,7 +49,7 @@ namespace MedalloCity.Player
         [SerializeField] private string turnStateName = "Running Turn 180";
 
         [Tooltip("Nombre exacto del estado del giro de 180 espejo en el Animator Controller (el cuadro del clip espejo). Si no existe, siempre se usa el clip original.")]
-        [SerializeField] private string turnMirrorStateName = "Running Turn 181";
+        [SerializeField] private string turnMirrorStateName = "Running Turn 180 (1)";
 
         private CharacterController controller;
         private PlayerController playerController;
@@ -195,12 +198,14 @@ namespace MedalloCity.Player
         {
             playerController.Jumped += OnJumped;
             playerController.TurnedAround += OnTurnedAround;
+            playerController.CrouchChanged += OnCrouchChanged;
         }
 
         private void OnDisable()
         {
             playerController.Jumped -= OnJumped;
             playerController.TurnedAround -= OnTurnedAround;
+            playerController.CrouchChanged -= OnCrouchChanged;
         }
 
         private void Update()
@@ -215,6 +220,16 @@ namespace MedalloCity.Player
             horizontalVelocity.y = 0f;
 
             animator.SetFloat(SpeedHash, horizontalVelocity.magnitude, speedDampTime, Time.deltaTime);
+        }
+
+        private void OnCrouchChanged(bool crouching)
+        {
+            if (animator == null)
+            {
+                return;
+            }
+
+            animator.SetBool(CrouchingHash, crouching);
         }
 
         private void OnTurnedAround(bool mirrored)

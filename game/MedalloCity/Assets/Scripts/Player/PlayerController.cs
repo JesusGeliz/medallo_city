@@ -17,7 +17,7 @@ namespace MedalloCity.Player
     }
 
     /// <summary>
-    /// Movimiento del personaje en tercera persona: caminar, correr y saltar.
+    /// Movimiento del personaje en tercera persona: caminar, correr, saltar y agacharse.
     /// "Adelante" es hacia donde mira la cámara, y el personaje gira hacia donde se mueve.
     /// Usa CharacterController, que ya maneja choques con paredes y escalones.
     /// </summary>
@@ -58,6 +58,9 @@ namespace MedalloCity.Player
 
         // Tope de seguridad: el giro de 180 nunca dura más que esto, pase lo que pase en el Animator.
         private const float TurnMaxDuration = 2.5f;
+
+        // Margen (m) extra al comprobar si hay techo encima antes de levantarse.
+        private const float StandUpClearance = 0.05f;
 
         [Header("Referencias")]
         [Tooltip("Cámara que define hacia dónde es 'adelante'. Si queda vacía se usa la cámara principal.")]
@@ -101,6 +104,16 @@ namespace MedalloCity.Player
         [Tooltip("Marca esta casilla si el pie de apoyo patina en los giros hacia los dos lados: intercambia qué clip (original o espejo) se usa para cada lado.")]
         [SerializeField] private bool swapTurnClips;
 
+        [Header("Agacharse")]
+        [Tooltip("Velocidad (m/s) al caminar agachado. El clip Crouched Walking del Animator está en 1, así que con 1 los pasos coinciden con el avance.")]
+        [SerializeField, Min(0f)] private float crouchSpeed = 1f;
+        [Tooltip("Altura del cuerpo agachado (colisión) como fracción de la altura de pie. Más bajo = cabe por sitios más bajos.")]
+        [SerializeField, Range(0.4f, 0.9f)] private float crouchHeightFraction = 0.65f;
+        [Tooltip("Velocidad (m/s) por debajo de la cual, al pulsar agacharse, se agacha. Si se va más rápido, primero frena poco a poco y luego se agacha.")]
+        [SerializeField, Min(0f)] private float crouchStartMaxSpeed = 2f;
+        [Tooltip("Qué tan fuerte frena (m/s por segundo) al pulsar agacharse corriendo. Más bajo = frenada más larga. Con 12, de correr a tope hasta agacharse tarda más o menos 0.4 segundos.")]
+        [SerializeField, Min(1f)] private float crouchBrakeDeceleration = 12f;
+
         [Header("Salto y gravedad")]
         [SerializeField, Min(0f)] private float jumpHeight = 1f;
         [Tooltip("Valor negativo. Más fuerte que la gravedad real (-9.81) para que el salto se sienta ágil.")]
@@ -142,6 +155,10 @@ namespace MedalloCity.Player
         private float turnYawDelta;
         private float turnCooldownTimer;
         private float curveTurnSign;
+        private bool crouching;
+        private bool crouchBraking;
+        private float standingHeight;
+        private Vector3 standingCenter;
 
         /// <summary>
         /// Se dispara en el cuadro en que el personaje empieza un salto (para animaciones y sonidos).
@@ -155,6 +172,15 @@ namespace MedalloCity.Player
         /// </summary>
         public event System.Action<bool> TurnedAround;
 
+        /// <summary>Se dispara cuando el personaje se agacha (verdadero) o se levanta (falso).</summary>
+        public event System.Action<bool> CrouchChanged;
+
+        /// <summary>Verdadero mientras el personaje está agachado.</summary>
+        public bool IsCrouching
+        {
+            get { return crouching; }
+        }
+
         /// <summary>Permite asignar la cámara desde código (por ejemplo, desde el constructor de escenas).</summary>
         public void SetCamera(Transform newCamera)
         {
@@ -165,6 +191,8 @@ namespace MedalloCity.Player
         {
             controller = GetComponent<CharacterController>();
             animationDriver = GetComponent<PlayerAnimationDriver>();
+            standingHeight = controller.height;
+            standingCenter = controller.center;
 
             if (cameraTransform == null && Camera.main != null)
             {
@@ -183,6 +211,7 @@ namespace MedalloCity.Player
                 verticalVelocity = GroundedStickVelocity;
             }
 
+            UpdateCrouch(grounded);
             UpdateJump(grounded);
 
             Vector3 desiredDirection = GetDesiredDirection();
@@ -205,7 +234,8 @@ namespace MedalloCity.Player
             }
 
             // Entre caminar (0) y correr (1): golpeando A la intensidad sube poco a poco.
-            float targetSpeed = Mathf.Lerp(walkSpeed, runSpeed, runAmount);
+            // Agachado no se corre: la velocidad es la de caminar agachado.
+            float targetSpeed = crouching ? crouchSpeed : Mathf.Lerp(walkSpeed, runSpeed, runAmount);
             float currentAcceleration = acceleration;
             bool runningJump = currentJumpKind == JumpKind.Running;
 
@@ -219,7 +249,14 @@ namespace MedalloCity.Player
             // landingReleaseFraction. Al aterrizar se frena más fuerte, porque el cuerpo trae
             // la velocidad que tenía en el aire. El salto corriendo es la excepción: la
             // animación va en plena carrera, así que el cuerpo no se frena ni antes ni después.
-            if (takeoffPending)
+            if (crouchBraking)
+            {
+                // Se pidió agacharse corriendo: frena poco a poco en línea recta; al bajar de
+                // crouchStartMaxSpeed se agacha (UpdateCrouch).
+                targetSpeed = 0f;
+                currentAcceleration = crouchBrakeDeceleration;
+            }
+            else if (takeoffPending)
             {
                 if (runningJump)
                 {
@@ -275,8 +312,101 @@ namespace MedalloCity.Player
             Vector3 velocity = horizontalVelocity + Vector3.up * verticalVelocity;
             controller.Move(velocity * Time.deltaTime);
 
-            // En curva el cuerpo mira hacia donde va de verdad, no hacia donde apunta la palanca.
-            TurnTowards(arcing ? horizontalVelocity : desiredDirection);
+            // En curva (o frenando para agacharse) el cuerpo mira hacia donde va de verdad, no hacia
+            // donde apunta la palanca.
+            TurnTowards(arcing || crouchBraking ? horizontalVelocity : desiredDirection);
+        }
+
+        /// <summary>
+        /// Agacharse: un toque agacha y otro levanta. Si se pide agacharse yendo rápido, primero frena
+        /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
+        /// un salto o el giro de 180. Para levantarse tiene que haber espacio libre encima.
+        /// </summary>
+        private void UpdateCrouch(bool grounded)
+        {
+            bool busy = !grounded || takeoffPending || airborneFromJump || turningAround;
+
+            if (crouchBraking)
+            {
+                if (busy)
+                {
+                    crouchBraking = false;
+                }
+                else if (horizontalVelocity.magnitude <= crouchStartMaxSpeed)
+                {
+                    crouchBraking = false;
+                    SetCrouching(true);
+                }
+            }
+
+            if (!GameInput.CrouchPressed)
+            {
+                return;
+            }
+
+            if (crouching)
+            {
+                if (CanStandUp())
+                {
+                    SetCrouching(false);
+                }
+
+                return;
+            }
+
+            if (crouchBraking)
+            {
+                // Otro toque mientras frena: se cancela y sigue corriendo.
+                crouchBraking = false;
+                return;
+            }
+
+            if (busy || recoveryTimer > 0f || IsJumpAnimationBusy())
+            {
+                return;
+            }
+
+            if (horizontalVelocity.magnitude > crouchStartMaxSpeed)
+            {
+                crouchBraking = true;
+            }
+            else
+            {
+                SetCrouching(true);
+            }
+        }
+
+        private void SetCrouching(bool value)
+        {
+            if (crouching == value)
+            {
+                return;
+            }
+
+            crouching = value;
+
+            // El cuerpo se achica manteniendo los pies en el mismo sitio.
+            float newHeight = value ? standingHeight * crouchHeightFraction : standingHeight;
+            controller.height = newHeight;
+            controller.center = new Vector3(
+                standingCenter.x,
+                standingCenter.y - standingHeight * 0.5f + newHeight * 0.5f,
+                standingCenter.z);
+
+            CrouchChanged?.Invoke(value);
+        }
+
+        /// <summary>
+        /// Verdadero si hay espacio para ponerse de pie: un rayo hacia arriba desde el centro del cuerpo
+        /// agachado, hasta donde llegaría la cabeza de pie. El propio collider no cuenta porque el rayo
+        /// empieza dentro de él.
+        /// </summary>
+        private bool CanStandUp()
+        {
+            Vector3 origin = transform.position + controller.center;
+            float standingTop = standingCenter.y + standingHeight * 0.5f;
+            float distance = standingTop - controller.center.y + StandUpClearance;
+            return !Physics.Raycast(origin, Vector3.up, distance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>
@@ -346,11 +476,16 @@ namespace MedalloCity.Player
 
         /// <summary>
         /// Cuándo se da la vuelta con la animación: en el piso, corriendo rápido, sin salto de por medio,
-        /// y la palanca apunta casi al lado contrario de hacia dónde se corre.
+        /// sin agacharse, y la palanca apunta casi al lado contrario de hacia dónde se corre.
         /// </summary>
         private bool CanStartTurnAround(bool grounded, Vector3 desiredDirection)
         {
             if (!grounded || takeoffPending || airborneFromJump || recoveryTimer > 0f || turnCooldownTimer > 0f)
+            {
+                return false;
+            }
+
+            if (crouching || crouchBraking)
             {
                 return false;
             }
@@ -441,7 +576,7 @@ namespace MedalloCity.Player
         /// Un salto nuevo solo se acepta cuando el anterior terminó por completo: el cuerpo ya
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
-        /// Tampoco se acepta mientras dura el giro de 180.
+        /// Tampoco se acepta mientras dura el giro de 180, ni agachado (hay que levantarse antes).
         /// </summary>
         private void UpdateJump(bool grounded)
         {
@@ -464,7 +599,7 @@ namespace MedalloCity.Player
 
             if (!takeoffPending)
             {
-                if (grounded && recoveryTimer <= 0f && !turningAround
+                if (grounded && recoveryTimer <= 0f && !turningAround && !crouching && !crouchBraking
                     && !IsJumpAnimationBusy() && GameInput.JumpPressed)
                 {
                     bool moving = GameInput.Move.sqrMagnitude > MinInputSqrMagnitude;
