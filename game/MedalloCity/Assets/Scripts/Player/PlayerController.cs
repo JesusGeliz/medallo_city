@@ -71,7 +71,7 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float runSpeed = 6.5f;
         [Tooltip("Qué tan rápido alcanza la velocidad deseada (m/s por segundo). Más alto = respuesta más seca. También se usa para frenar.")]
         [SerializeField, Min(0f)] private float acceleration = 40f;
-        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180.")]
+        [Tooltip("Qué tan rápido sube de caminar a correr (m/s por segundo). Primero arranca caminando y luego acelera hasta correr: con 3.5 tarda más o menos 1.4 segundos. Más bajo = arranque más lento; más alto = más seco. También se usa después del giro de 180 y al empezar a correr agachado.")]
         [SerializeField, Min(0.1f)] private float runAcceleration = 3.5f;
         [Tooltip("Qué tan rápido gira el cuerpo hacia donde va o hacia donde apunta la palanca (grados por segundo). En curvas el cuerpo sigue a la dirección de avance con esta rapidez.")]
         [SerializeField, Min(0f)] private float turnSpeedDegrees = 720f;
@@ -211,7 +211,7 @@ namespace MedalloCity.Player
                 verticalVelocity = GroundedStickVelocity;
             }
 
-            UpdateCrouch(grounded);
+            UpdateCrouch(grounded, runAmount);
             UpdateJump(grounded);
 
             Vector3 desiredDirection = GetDesiredDirection();
@@ -321,8 +321,10 @@ namespace MedalloCity.Player
         /// Agacharse: un toque agacha y otro levanta. Si se pide agacharse yendo rápido, primero frena
         /// (crouchBraking) y al bajar de crouchStartMaxSpeed se agacha. No se agacha en el aire, ni durante
         /// un salto o el giro de 180. Para levantarse tiene que haber espacio libre encima.
+        /// Agachado, si se empuja la palanca y se pide correr (runAmount mayor que 0), el personaje se
+        /// levanta solo y arranca con la aceleración gradual de correr.
         /// </summary>
-        private void UpdateCrouch(bool grounded)
+        private void UpdateCrouch(bool grounded, float runAmount)
         {
             bool busy = !grounded || takeoffPending || airborneFromJump || turningAround;
 
@@ -337,6 +339,13 @@ namespace MedalloCity.Player
                     crouchBraking = false;
                     SetCrouching(true);
                 }
+            }
+
+            // Agachado y pidiendo correr: se levanta (si hay espacio) y el movimiento normal acelera.
+            if (crouching && runAmount > 0f && GameInput.Move.sqrMagnitude > MinInputSqrMagnitude && CanStandUp())
+            {
+                SetCrouching(false);
+                return;
             }
 
             if (!GameInput.CrouchPressed)
@@ -410,16 +419,17 @@ namespace MedalloCity.Player
         }
 
         /// <summary>
-        /// Aceleración en el piso. Solo la subida de caminar a correr es gradual (runAcceleration): el
-        /// personaje arranca caminando y luego acelera. Para el resto (arrancar de quieto hasta el paso
+        /// Aceleración en el piso. Solo la subida hacia correr es gradual (runAcceleration): el personaje
+        /// arranca caminando (o agachado) y luego acelera. Para el resto (arrancar de quieto hasta el paso
         /// de caminar, frenar, soltar la palanca) se usa la aceleración normal, que es más seca.
         /// </summary>
         private float GetGroundAcceleration(float targetSpeed, bool hasInput)
         {
             float speed = horizontalVelocity.magnitude;
+            float gradualFromSpeed = Mathf.Min(walkSpeed, crouchSpeed);
             bool speedingUpToRun = hasInput
                 && targetSpeed > walkSpeed + SpeedEpsilon
-                && speed >= walkSpeed - SpeedEpsilon
+                && speed >= gradualFromSpeed - SpeedEpsilon
                 && speed < targetSpeed;
 
             return speedingUpToRun ? runAcceleration : acceleration;
