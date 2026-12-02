@@ -72,6 +72,11 @@ namespace MedalloCity.Player
         private const float RunDecelStayRate = 0.2f;
         private const float RunDecelMaxAngle = 45f;
 
+        // Después de aterrizar de un salto corriendo la velocidad es la del aire (runningJumpMaxSpeed), por
+        // debajo de runDecelEnterSpeed: para que el trote al frenar igual entre, la velocidad de entrada baja a
+        // runningJumpMaxSpeed menos este margen (m/s).
+        private const float PostJumpDecelEnterMargin = 0.2f;
+
         // Trote de arranque al acelerar de caminar a correr: solo cuenta si la dirección de avance y la de
         // la palanca difieren menos que este ángulo (un giro cerrado no es arranque), y entra después de
         // estar este tiempo (s) seguido por encima de la velocidad de entrada (así un golpe suelto a A, que
@@ -158,7 +163,7 @@ namespace MedalloCity.Player
         [Header("Frenar corriendo (trote)")]
         [Tooltip("Qué tan fuerte frena el cuerpo de pie al bajar de la velocidad de correr, al soltar la palanca o bajar la intensidad de correr (m/s por segundo). Al soltar la palanca la frenada suave sigue hasta parar del todo. Más bajo = frenada más larga, así el trote alcanza a verse; más alto = más seca. Con 6, de correr a tope hasta caminar tarda más o menos 0.85 segundos, y hasta parar 1.1 segundos. No afecta a las curvas, a agacharse ni a aterrizar.")]
         [SerializeField, Min(1f)] private float runBrakeDeceleration = 6f;
-        [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote.")]
+        [Tooltip("Velocidad mínima (m/s) con la que se viene para que, al bajar de velocidad, entre el trote del Animator (parámetro RunDecelerating). Por debajo de esto, al frenar no hay trote. Después de aterrizar de un salto corriendo la velocidad de entrada baja a la del salto en el aire (Running Jump Max Speed menos un margen).")]
         [SerializeField, Min(0f)] private float runDecelEnterSpeed = 4.5f;
         [Tooltip("Velocidad (m/s) por debajo de la cual el trote termina y vuelve la animación de caminar. Un poco más que la velocidad de caminar. Si la palanca está suelta, al terminar el trote empieza el último paso (Run to Stop).")]
         [SerializeField, Min(0f)] private float runDecelExitSpeed = 2f;
@@ -166,7 +171,7 @@ namespace MedalloCity.Player
         [SerializeField, Min(0.1f)] private float runToStopDuration = 0.8f;
 
         [Header("Arrancar a correr (trote de arranque)")]
-        [Tooltip("Velocidad mínima (m/s) a la que, acelerando de caminar hacia correr, entra el trote de arranque del Animator (parámetro RunAccelerating, estado Standard Run). Debe ser un poco más que la de caminar. Con 2.2 entra con dos golpes a A seguidos; más alto = entra más tarde, ya casi corriendo.")]
+        [Tooltip("Velocidad mínima (m/s) a la que, acelerando de caminar hacia correr, entra el trote de arranque del Animator (parámetro RunAccelerating, estado Standard Run). Debe ser un poco más que la de caminar. Con 2.2 entra con dos golpes a A seguidos; más alto = entra más tarde, ya casi corriendo. También marca cuándo, después de aterrizar de un salto corriendo, se considera que se volvió a arrancar de caminar (y el trote de arranque vuelve a poder entrar).")]
         [SerializeField, Min(0f)] private float runAccelEnterSpeed = 2.2f;
         [Tooltip("Velocidad (m/s) a partir de la cual el trote de arranque termina y el Animator vuelve al Blend Tree de pie para correr. Debajo de la de correr (6.5). Más bajo = el trote dura menos; más alto = dura más, pero el Blend Tree ya viene muy cerca de la carrera. Se ajusta probando junto con la mezcla de salida del Animator.")]
         [SerializeField, Min(0f)] private float runAccelExitSpeed = 4.5f;
@@ -227,6 +232,7 @@ namespace MedalloCity.Player
         private bool runAccelerating;
         private float runAccelHold;
         private bool speedingUpToRunNow;
+        private bool postRunJump;
         private bool brakingFromRun;
         private bool stoppingWalk;
         private float stopWalkDeceleration;
@@ -429,6 +435,17 @@ namespace MedalloCity.Player
                 freeMovement = grounded;
                 if (freeMovement)
                 {
+                    // Después de aterrizar de un salto corriendo, la marca termina cuando la velocidad baja
+                    // hasta la de arrancar de caminar (se volvió a empezar) o sube hasta la de la carrera.
+                    if (postRunJump)
+                    {
+                        float landedSpeed = horizontalVelocity.magnitude;
+                        if (landedSpeed <= runAccelEnterSpeed || landedSpeed >= runAccelExitSpeed)
+                        {
+                            postRunJump = false;
+                        }
+                    }
+
                     if (stickReleased)
                     {
                         TryStartStopWalk();
@@ -471,7 +488,8 @@ namespace MedalloCity.Player
 
             UpdateRunDeceleration(freeMovement, desiredDirection);
             UpdateRunAcceleration(
-                freeMovement && !crouching && !risingFromCrouch && speedingUpToRunNow, desiredDirection);
+                freeMovement && !crouching && !risingFromCrouch && !postRunJump && speedingUpToRunNow,
+                desiredDirection);
 
             // En curva (o frenando para agacharse) el cuerpo mira hacia donde va de verdad, no hacia
             // donde apunta la palanca. Agachado el cuerpo gira al menos tan rápido como la curva, para
@@ -524,9 +542,11 @@ namespace MedalloCity.Player
         /// palanca o baja la intensidad de correr): runDecelerating. Entra cuando se venía al menos a
         /// runDecelEnterSpeed y la caída de velocidad suavizada pasa de RunDecelEnterRate durante
         /// RunDecelEnterDelay segundos seguidos; sale cuando la velocidad baja de runDecelExitSpeed o la
-        /// caída baja de RunDecelStayRate. No cuenta durante curvas cerradas, agacharse, la arrancada desde
-        /// agachado, saltos ni el giro de 180. Si el trote termina porque la velocidad bajó de
-        /// runDecelExitSpeed con la palanca suelta, empieza el último paso (Run to Stop).
+        /// caída baja de RunDecelStayRate. Después de aterrizar de un salto corriendo (postRunJump) la
+        /// velocidad de entrada baja a la del salto en el aire (runningJumpMaxSpeed menos un margen), porque
+        /// el cuerpo ya no vuelve a la velocidad de carrera. No cuenta durante curvas cerradas, agacharse, la
+        /// arrancada desde agachado, saltos ni el giro de 180. Si el trote termina porque la velocidad bajó
+        /// de runDecelExitSpeed con la palanca suelta, empieza el último paso (Run to Stop).
         /// </summary>
         private void UpdateRunDeceleration(bool freeMovement, Vector3 desiredDirection)
         {
@@ -556,6 +576,10 @@ namespace MedalloCity.Player
                 return;
             }
 
+            float enterSpeed = postRunJump
+                ? Mathf.Min(runDecelEnterSpeed, runningJumpMaxSpeed - PostJumpDecelEnterMargin)
+                : runDecelEnterSpeed;
+
             float blend = 1f - Mathf.Exp(-deltaTime / RunDecelSmoothTime);
             smoothedDropRate = Mathf.Lerp(smoothedDropRate, dropRate, blend);
 
@@ -567,7 +591,7 @@ namespace MedalloCity.Player
                     runDecelHold = 0f;
                 }
             }
-            else if (speed >= runDecelEnterSpeed && smoothedDropRate > RunDecelEnterRate)
+            else if (speed >= enterSpeed && smoothedDropRate > RunDecelEnterRate)
             {
                 runDecelHold += deltaTime;
                 if (runDecelHold >= RunDecelEnterDelay)
@@ -586,7 +610,8 @@ namespace MedalloCity.Player
         /// línea recta, acelera de caminar hacia correr (allowed viene de GetGroundAcceleration), desde que
         /// lleva RunAccelEnterDelay segundos seguidos por encima de runAccelEnterSpeed hasta que llega a
         /// runAccelExitSpeed. Se corta al dejar de pedir correr, soltar la palanca, un giro cerrado, un salto,
-        /// agacharse o la arrancada desde agachado (que ya tiene su propio clip).
+        /// agacharse o la arrancada desde agachado (que ya tiene su propio clip). Tampoco entra después de
+        /// aterrizar de un salto corriendo (postRunJump): ahí no se arranca de caminar, se sigue corriendo.
         /// </summary>
         private void UpdateRunAcceleration(bool allowed, Vector3 desiredDirection)
         {
@@ -722,6 +747,7 @@ namespace MedalloCity.Player
             brakingFromRun = false;
             stoppingWalk = false;
             stoppingRun = false;
+            postRunJump = false;
 
             if (shrinkColliderWhenCrouching)
             {
@@ -959,6 +985,7 @@ namespace MedalloCity.Player
             brakingFromRun = false;
             stoppingWalk = false;
             stoppingRun = false;
+            postRunJump = false;
             turnElapsed = 0f;
             turnStartYaw = transform.eulerAngles.y;
             float targetYaw = Quaternion.LookRotation(desiredDirection, Vector3.up).eulerAngles.y;
@@ -1029,7 +1056,8 @@ namespace MedalloCity.Player
         /// aterrizó, pasó el respiro y la animación de salto ya no está activa. Si se aceptara
         /// antes, el trigger del Animator quedaría esperando y el desfase se acumularía.
         /// Tampoco se acepta mientras dura el giro de 180, ni agachado (hay que levantarse antes).
-        /// Al aterrizar se dispara Landed.
+        /// Al aterrizar se dispara Landed. Si el salto era corriendo, se marca postRunJump (ver
+        /// UpdateRunAcceleration y UpdateRunDeceleration).
         /// </summary>
         private void UpdateJump(bool grounded)
         {
@@ -1045,6 +1073,7 @@ namespace MedalloCity.Player
                 {
                     airborneFromJump = false;
                     recoveryTimer = jumpRecovery;
+                    postRunJump = currentJumpKind == JumpKind.Running;
                     Landed?.Invoke(currentJumpKind);
                 }
 
@@ -1080,6 +1109,7 @@ namespace MedalloCity.Player
                     brakingFromRun = false;
                     stoppingWalk = false;
                     stoppingRun = false;
+                    postRunJump = false;
                     Jumped?.Invoke(kind);
 
                     if (delay <= 0f)
