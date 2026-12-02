@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MedalloCity.Core;
 using UnityEngine;
 
@@ -10,7 +11,10 @@ namespace MedalloCity.Player
     /// Cada cuadro envía la velocidad horizontal (m/s) al parámetro "Speed" del Animator,
     /// con un suavizado corto para que el paso entre quieto y caminar no sea brusco (más largo agachado).
     /// Al empezar un salto activa un trigger según el tipo: "Jump" (en el sitio), "JumpStanding"
-    /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo).
+    /// (hacia adelante, cuando hay intención de moverse) o "JumpRunning" (corriendo). Si poco después el
+    /// Animator no entró a ningún estado de salto (por ejemplo porque estaba en Standard Run, Run To Stop,
+    /// Stop Walking o el trote, que no tienen flecha hacia los saltos), los triggers se cancelan y el
+    /// Animator se manda directo al clip del salto, para que la animación no salga tarde.
     /// Al dar la vuelta corriendo activa el trigger "TurnAround" (clip original) o "TurnAroundMirror"
     /// (clip espejo), según hacia qué lado gira el cuerpo. Si el Animator no entra al giro poco después,
     /// el trigger se cancela (así la animación no sale tarde, cuando el cuerpo ya giró).
@@ -74,6 +78,14 @@ namespace MedalloCity.Player
         // trote suele ser inmediata, así que si no entra en este tiempo se cancela.
         private const float RunToStopTriggerTimeout = 0.35f;
 
+        // Si el Animator no entra a un estado de salto en este tiempo (s) después de pedir el salto, se
+        // cancelan los triggers y se manda directo al clip del salto. Desde el Blend Tree de pie la flecha
+        // entra en pocos cuadros; si pasa más tiempo, el Animator está en un estado sin flecha al salto.
+        private const float JumpTriggerTimeout = 0.12f;
+
+        // Duración (s) de la mezcla al forzar la entrada al clip del salto.
+        private const float ForcedJumpCrossFade = 0.1f;
+
         private static readonly int SpeedHash = Animator.StringToHash(SpeedParameterName);
         private static readonly int JumpHash = Animator.StringToHash(JumpTriggerName);
         private static readonly int JumpForwardHash = Animator.StringToHash(JumpForwardTriggerName);
@@ -100,6 +112,12 @@ namespace MedalloCity.Player
 
         [Tooltip("Nombre exacto del estado del salto corriendo en el Animator Controller (el cuadro que se llama Jump).")]
         [SerializeField] private string runningJumpStateName = "Jump";
+
+        [Tooltip("Nombre exacto del estado del salto en el sitio (el del trigger Jump). Solo se usa como respaldo: si el Animator no entra solo al salto (estaba en un estado sin flecha hacia él), se manda directo a este cuadro. Si el nombre no existe, no hay respaldo para ese salto.")]
+        [SerializeField] private string inPlaceJumpStateName = "Jumping";
+
+        [Tooltip("Nombre exacto del estado del salto hacia adelante (el del trigger JumpStanding). Solo se usa como respaldo, igual que In Place Jump State Name.")]
+        [SerializeField] private string forwardJumpStateName = "Forward Jump";
 
         [Tooltip("Nombre exacto del estado del giro de 180 en el Animator Controller (el cuadro del clip Running Turn 180).")]
         [SerializeField] private string turnStateName = "Running Turn 180";
@@ -138,6 +156,10 @@ namespace MedalloCity.Player
         private bool runToStopTriggerPending;
         private float runToStopTriggerTimer;
         private bool runToStopActive;
+        private bool jumpTriggerPending;
+        private float jumpTriggerTimer;
+        private JumpKind pendingJumpKind;
+        private readonly HashSet<string> warnedForcedJumpClips = new HashSet<string>();
 
         /// <summary>Verdadero si el Animator Controller tiene el estado del giro de 180 con el nombre esperado.</summary>
         public bool HasTurnState { get; private set; }
@@ -523,6 +545,7 @@ namespace MedalloCity.Player
 
             UpdateCrouchRunStart();
             UpdateTurnTrigger();
+            UpdateJumpTrigger();
             UpdateStopWalkTrigger();
             UpdateStopWalkActive();
             UpdateRunToStopTrigger();
@@ -575,6 +598,70 @@ namespace MedalloCity.Player
                 animator.ResetTrigger(TurnAroundHash);
                 animator.ResetTrigger(TurnAroundMirrorHash);
             }
+        }
+
+        /// <summary>
+        /// Vigila los triggers del salto: si poco después de pedirlo el Animator no está en (ni entrando a) un
+        /// estado de salto, es que estaba en un estado sin flecha hacia el salto (Standard Run, Run To Stop,
+        /// Stop Walking, el trote...). Entonces los triggers se cancelan, para que no queden guardados y salgan
+        /// tarde, y el Animator se manda directo al clip del salto.
+        /// </summary>
+        private void UpdateJumpTrigger()
+        {
+            if (!jumpTriggerPending)
+            {
+                return;
+            }
+
+            if (JumpAnimationBusy)
+            {
+                jumpTriggerPending = false;
+                return;
+            }
+
+            jumpTriggerTimer -= Time.deltaTime;
+            if (jumpTriggerTimer > 0f)
+            {
+                return;
+            }
+
+            jumpTriggerPending = false;
+            animator.ResetTrigger(JumpHash);
+            animator.ResetTrigger(JumpForwardHash);
+            animator.ResetTrigger(JumpRunningHash);
+
+            string stateName;
+            switch (pendingJumpKind)
+            {
+                case JumpKind.Running:
+                    stateName = runningJumpStateName;
+                    break;
+                case JumpKind.Forward:
+                    stateName = forwardJumpStateName;
+                    break;
+                default:
+                    stateName = inPlaceJumpStateName;
+                    break;
+            }
+
+            int stateHash = Animator.StringToHash(stateName);
+            if (!animator.HasState(0, stateHash))
+            {
+                return;
+            }
+
+            // Aviso para saber desde qué estado del Animator no había flecha hacia el salto (una vez por clip).
+            AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
+            string clipName = clips.Length > 0 && clips[0].clip != null ? clips[0].clip.name : "?";
+            if (warnedForcedJumpClips.Add(clipName))
+            {
+                Debug.LogWarning(
+                    "PlayerAnimationDriver: el Animator no entró al salto '" + stateName +
+                    "' (estaba en el clip '" + clipName + "', sin flecha hacia el salto). Se forzó la entrada directa. " +
+                    "Si se ve bien, no hace falta hacer nada; si quieres, agrega una flecha con el trigger del salto desde ese estado.", this);
+            }
+
+            animator.CrossFadeInFixedDuration(stateHash, ForcedJumpCrossFade, 0);
         }
 
         /// <summary>
@@ -813,6 +900,28 @@ namespace MedalloCity.Player
             animator.ResetTrigger(JumpForwardHash);
             animator.ResetTrigger(JumpRunningHash);
 
+            // Los frenados y el giro que estuvieran pendientes se cancelan: saltar los reemplaza, y si
+            // quedaran guardados saldrían al aterrizar.
+            animator.ResetTrigger(StopWalkingHash);
+            animator.ResetTrigger(RunToStopHash);
+            animator.ResetTrigger(TurnAroundHash);
+            animator.ResetTrigger(TurnAroundMirrorHash);
+            stopWalkTriggerPending = false;
+            runToStopTriggerPending = false;
+            turnTriggerPending = false;
+
+            if (stopWalkActive)
+            {
+                stopWalkActive = false;
+                animator.SetBool(StopWalkingActiveHash, false);
+            }
+
+            if (runToStopActive)
+            {
+                runToStopActive = false;
+                animator.SetBool(RunToStopActiveHash, false);
+            }
+
             switch (kind)
             {
                 case JumpKind.Running:
@@ -825,6 +934,10 @@ namespace MedalloCity.Player
                     animator.SetTrigger(JumpHash);
                     break;
             }
+
+            pendingJumpKind = kind;
+            jumpTriggerPending = true;
+            jumpTriggerTimer = JumpTriggerTimeout;
         }
     }
 }
