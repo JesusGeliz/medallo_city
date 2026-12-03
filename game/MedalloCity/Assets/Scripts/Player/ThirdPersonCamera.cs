@@ -9,6 +9,10 @@ namespace MedalloCity.Player
     /// el personaje se ve de la cabeza a la cadera, un poco a la izquierda) y "lejos" (se ve de cuerpo entero, con un poco de
     /// calle bajo los pies). La tecla V, o el botón Select/View del control, cambia entre las dos con una transición suave.
     ///
+    /// Campo de visión: es una constante (CameraFovDegrees). Las distancias de abajo se midieron con 60 grados; si el campo de
+    /// visión es mayor, la cámara se acerca solo lo justo para que el personaje se vea del mismo tamaño y con los mismos
+    /// bordes, y así se ve más paisaje.
+    ///
     /// Hombro: la cámara está un poco hacia la derecha del personaje (como en GTA), así que el personaje queda a la
     /// izquierda del centro y se ve hacia dónde va. Si una pared queda a ese lado, el hombro se cierra solo.
     ///
@@ -45,6 +49,13 @@ namespace MedalloCity.Player
 
         [Header("Objetivo")]
         [SerializeField] private Transform target;
+
+        // CAMPO DE VISIÓN (vertical, en grados). Todas las distancias de abajo se midieron con ReferenceFovDegrees (60). Con un
+        // CameraFovDegrees mayor se ve más paisaje y la cámara se acerca sola (distancia x tan(60/2) / tan(fov/2)) para que el
+        // personaje conserve el mismo tamaño y los mismos bordes en pantalla. Para ver más o menos paisaje, se cambia solo
+        // CameraFovDegrees (60 = como antes). Más de ~90 deforma mucho los bordes.
+        private const float ReferenceFovDegrees = 60f;
+        private const float CameraFovDegrees = 75f;
 
         // ENCUADRE. Está en el código a propósito (no en el Inspector): un valor guardado en la escena pisaría el de aquí
         // y la cámara se vería igual aunque se actualice el script. Para cambiarlo, se cambia aquí.
@@ -100,7 +111,7 @@ namespace MedalloCity.Player
         private const float RecenterFadeStartAngle = 95f;
 
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m / +8 grados, tope arriba = fin de la orbita + 10 grados (3 dic, j)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m / +8 grados, tope arriba = fin de la orbita + 10 grados, FOV 75 con distancia compensada (3 dic, k)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
@@ -141,6 +152,7 @@ namespace MedalloCity.Player
 
         private Camera cam;
         private float baseFov;
+        private float originalFov;
 
         private float yaw;
         private float pitch = 2f;
@@ -187,8 +199,10 @@ namespace MedalloCity.Player
             cam = GetComponent<Camera>();
             if (cam != null)
             {
-                baseFov = cam.fieldOfView;
+                originalFov = cam.fieldOfView;
             }
+
+            baseFov = CameraFovDegrees;
         }
 
         private void OnEnable()
@@ -204,6 +218,11 @@ namespace MedalloCity.Player
             runBlendVelocity = 0f;
             hasPose = false;
             hasLastPosition = false;
+            if (cam != null)
+            {
+                cam.fieldOfView = baseFov;
+            }
+
             SetCursorCaptured(true);
         }
 
@@ -212,7 +231,7 @@ namespace MedalloCity.Player
             SetCursorCaptured(false);
             if (cam != null)
             {
-                cam.fieldOfView = baseFov;
+                cam.fieldOfView = originalFov;
             }
         }
 
@@ -319,9 +338,23 @@ namespace MedalloCity.Player
             float runSmooth = runBlend;
             float normalDistance = Mathf.Lerp(CloseDistanceMeters, RunDistanceMeters, runSmooth);
             float normalFocusHeight = Mathf.Lerp(CloseFocusHeightMeters, RunFocusHeightMeters, runSmooth);
-            float desiredDistance = Mathf.Lerp(normalDistance, FarDistanceMeters, blend);
             float focusHeight = Mathf.Lerp(normalFocusHeight, FarFocusHeightMeters, blend);
             float desiredShoulder = Mathf.Lerp(CloseShoulderMeters, FarShoulderMeters, blend);
+
+            // Las distancias se midieron con un campo de visión de ReferenceFovDegrees (más el abre-FOV de correr). Con otro
+            // campo de visión se escalan para que el personaje conserve el mismo tamaño en pantalla: distancia x tan(FOV de
+            // referencia / 2) / tan(FOV actual / 2). La altura del foco y el hombro son medidas del mundo en el plano del
+            // personaje y no cambian.
+            float fovScale = 1f;
+            if (cam != null)
+            {
+                float currentFov = cam.fieldOfView;
+                float runBoostApplied = currentFov - baseFov;
+                float referenceFov = ReferenceFovDegrees + runBoostApplied;
+                fovScale = Mathf.Tan(referenceFov * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(currentFov * 0.5f * Mathf.Deg2Rad);
+            }
+
+            float desiredDistance = Mathf.Lerp(normalDistance, FarDistanceMeters, blend) * fovScale;
 
             // Foco sobre el personaje, pegado a él (sin retraso en la altura: si la cámara se queda atrás al saltar,
             // el salto se ve exagerado en la pantalla).
