@@ -7,6 +7,9 @@ game/MedalloCity/Assets/Map/<zona>.map.json, que es lo que lee Unity.
 Sistema de coordenadas del archivo de salida (metros, origen = centro de la zona):
     x = hacia el este, z = hacia el norte. La altura (y) la pone Unity.
 Se conserva la orientacion real de las calles (la cuadricula del centro esta girada ~60 grados).
+Los puntos de calles, tranvia y los anillos de edificios y parques son listas planas
+[x0, z0, x1, z1, ...] porque el lector de Unity (JsonUtility) no entiende listas de listas.
+Los anillos de edificios y parques van en sentido antihorario visto desde arriba (x a la derecha, z hacia arriba).
 
 Que es dato real y que es estimacion (cada edificio lo dice en "altura_origen"):
     "osm"        -> la etiqueta height de OpenStreetMap
@@ -118,6 +121,11 @@ def clip_polyline(points, limit):
     if len(current) >= 2:
         pieces.append(current)
     return pieces
+
+
+def flat(points):
+    """[(x, z), ...] -> [x0, z0, x1, z1, ...] (Unity lee listas planas, no listas de listas)."""
+    return [round(c, 2) for p in points for c in p]
 
 
 def signed_area(ring):
@@ -232,9 +240,9 @@ def main():
                 if abs(cx) > limit or abs(cz) > limit:
                     continue
                 buildings.append({
-                    "id": osm_id, "nombre": tags.get("name"), "tipo": tags["building"],
+                    "id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["building"],
                     "altura": height, "altura_origen": origin,
-                    "anillo": [list(p) for p in ring],
+                    "anillo": flat(ring),
                 })
         elif "highway" in tags:
             if tags["highway"] in SKIPPED_HIGHWAYS or not geometry:
@@ -243,18 +251,18 @@ def main():
             points = [project(p) for p in geometry]
             for piece in clip_polyline(points, limit):
                 streets.append({
-                    "id": osm_id, "nombre": tags.get("name"), "tipo": tags["highway"],
+                    "id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["highway"],
                     "ancho": width, "ancho_origen": width_origin,
                     "sentido_unico": tags.get("oneway") == "yes",
-                    "puntos": [list(p) for p in piece],
+                    "puntos": flat(piece),
                 })
         elif "railway" in tags:
             if tags["railway"] not in ("tram", "light_rail", "rail") or not geometry:
                 continue
             points = [project(p) for p in geometry]
             for piece in clip_polyline(points, limit):
-                trams.append({"id": osm_id, "nombre": tags.get("name"), "tipo": tags["railway"],
-                              "puntos": [list(p) for p in piece]})
+                trams.append({"id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["railway"],
+                              "puntos": flat(piece)})
         elif "leisure" in tags:
             ring = clean_ring([project(p) for p in geometry]) if geometry and geometry[0] == geometry[-1] else None
             if not ring:
@@ -262,14 +270,14 @@ def main():
                 continue
             cx, cz = centroid(ring)
             if abs(cx) <= limit and abs(cz) <= limit:
-                parks.append({"id": osm_id, "nombre": tags.get("name"), "tipo": tags["leisure"],
-                              "anillo": [list(p) for p in ring]})
+                parks.append({"id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["leisure"],
+                              "anillo": flat(ring)})
 
     output = {
         "zona": args.name,
         "origen": {"lat": lat0, "lon": lon0},
         "medio_lado_m": half_size,
-        "ejes": "x = este, z = norte, metros desde el origen",
+        "ejes": "x = este, z = norte, metros desde el origen; puntos y anillos son listas planas x0,z0,x1,z1,...",
         "fuente": "Datos (c) colaboradores de OpenStreetMap, ODbL. Descargados: {}.".format(
             meta.get("descargado_utc")),
         "calles": streets,

@@ -33,16 +33,22 @@ Lee los datos crudos del paso 1 y escribe `game/MedalloCity/Assets/Map/coltejer.
 python tools/osm-pipeline/transform_osm.py
 ```
 
-El mapa queda en metros desde el centro de la zona (x = este, z = norte) y conserva la orientación real de las calles. Trae calles con ancho, edificios con altura, tramos de tranvía y parques.
+El mapa queda en metros desde el centro de la zona (x = este, z = norte) y conserva la orientación real de las calles. Trae calles con ancho, edificios con altura, tramos de tranvía y parques. Los puntos y contornos son listas planas (`x0, z0, x1, z1, ...`) porque el lector de Unity no entiende listas de listas.
 
 Qué es dato real y qué es estimación:
 - **Altura de edificios.** Cada edificio dice su origen en `altura_origen`: `osm` (etiqueta height), `pisos` (pisos × 3,5 m), `conocida` (puesta a mano, con fuente) o `estimada`. En el Coltejer, de 135 edificios solo 12 traen pisos o altura; el resto queda como `estimada`, un valor inventado entre 9 y 18 m que **no es real**.
 - **Ancho de calles.** Si OpenStreetMap no lo trae, se estima por tipo de vía y número de carriles (3,3 m por carril).
 - El script avisa cuando una etiqueta no cuadra (por ejemplo, una altura que contradice los pisos).
 
-## Paso 3: importar a Unity (todavía no existe)
+## Paso 3: leer el mapa en Unity (`Assets/Scripts/Map/` y `Assets/Editor/MapSceneTools.cs`)
 
-Un script de editor que lea `*.map.json` y arme las calles y las cajas de los edificios, reemplazando a la escena gris de prueba.
+Con la escena abierta, el menú **Medallo City > Agregar mapa real (Coltejer) a la escena** agrega un objeto `Mapa_Coltejer` con el componente `MapLoader`, apaga las cuadras grises de prueba y pone al jugador en una calle cerca del Coltejer.
+
+El mapa **no se guarda dentro de la escena**: se construye cada vez que se presiona Play a partir del `.map.json`. Si cambias los datos, no hay que rehacer nada en la escena.
+
+Colores de los edificios: naranja = altura conocida, azul = altura sacada de los datos de OpenStreetMap, gris = altura estimada (no real).
+
+Estado: el código todavía no se ha probado dentro de Unity.
 
 ## Licencia de los datos
 
