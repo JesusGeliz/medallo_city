@@ -18,8 +18,8 @@ namespace MedalloCity.Player
     ///
     /// Giro: mouse (con el cursor capturado), flechas del teclado o palanca derecha del control. Al mirar hacia arriba la
     /// cámara baja girando alrededor del personaje (él sigue en pantalla, como en GTA) hasta el punto en que ya no puede bajar
-    /// más sin meterse al piso; ese es el tope hacia arriba (más allá la cámara se sentiría suelta del personaje). Hacia abajo
-    /// se puede mirar casi recto.
+    /// más sin meterse al piso; el tope hacia arriba es ese punto más unos pocos grados de inclinación (más allá la cámara se
+    /// sentiría suelta del personaje). Hacia abajo se puede mirar casi recto.
     ///
     /// Se acomoda sola: mientras el personaje camina o corre y no se está girando la cámara a mano, la cámara se pone detrás
     /// de él y vuelve a una inclinación normal. Hacia adelante se acomoda con toda la fuerza; si camina de lado (al curvar)
@@ -84,10 +84,11 @@ namespace MedalloCity.Player
         private const float NormalPitchDegrees = 2f;
 
         // Al mirar hacia arriba la cámara baja orbitando alrededor del personaje (así él sigue en pantalla, como en GTA),
-        // hasta estos grados bajo la horizontal y sin meterse al piso. Ese punto es también el TOPE de mirar hacia arriba:
-        // más allá la cámara ya no podría orbitar y se sentiría suelta del personaje. Con la cámara lejos (que casi no puede
-        // bajar) el tope no baja de MinLookUpDegrees.
+        // hasta estos grados bajo la horizontal y sin meterse al piso. El TOPE de mirar hacia arriba es ese punto más
+        // LookUpExtraDegrees (grados que la cámara solo se inclina, sin orbitar): con demasiados la cámara se sentiría suelta
+        // del personaje. Con la cámara lejos (que casi no puede bajar) el tope no baja de MinLookUpDegrees.
         private const float LookUpOrbitLimit = 60f;
+        private const float LookUpExtraDegrees = 10f;
         private const float MinLookUpDegrees = 20f;
 
         // Acomodo automático detrás del personaje (está en el código para que la escena no lo pise).
@@ -99,7 +100,7 @@ namespace MedalloCity.Player
         private const float RecenterFadeStartAngle = 95f;
 
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m / +8 grados, tope arriba = fin de la orbita (3 dic, i)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m / +8 grados, tope arriba = fin de la orbita + 10 grados (3 dic, j)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
@@ -110,7 +111,7 @@ namespace MedalloCity.Player
         [Header("Giro")]
         [Tooltip("Grados que gira la cámara por cada píxel que se mueve el mouse (y por su equivalente con flechas o palanca).")]
         [SerializeField, Range(0.01f, 1f)] private float degreesPerPixel = 0.1f;
-        [Tooltip("Tope máximo para mirar hacia arriba. En la práctica el tope es menor: el punto donde la cámara deja de orbitar al personaje.")]
+        [Tooltip("Tope máximo para mirar hacia arriba. En la práctica el tope es menor: el punto donde la cámara deja de orbitar al personaje (más unos grados).")]
         [SerializeField, Range(0f, 89f)] private float maxLookUp = 85f;
         [Tooltip("Hasta cuántos grados se puede mirar hacia abajo (90 = recto al piso).")]
         [SerializeField, Range(0f, 89f)] private float maxLookDownDegrees = 80f;
@@ -333,9 +334,9 @@ namespace MedalloCity.Player
             float groundRoom = Mathf.Clamp01((focusHeight - clearance - 0.05f) / desiredDistance);
             float orbitBelow = Mathf.Min(LookUpOrbitLimit, Mathf.Asin(groundRoom) * Mathf.Rad2Deg);
 
-            // Tope de mirar hacia arriba: hasta donde la cámara aún orbita al personaje (si se pasara, la cámara solo se
-            // inclinaría y se sentiría suelta de él). Cambia suave, porque orbitBelow depende de cerca/lejos/correr suaves.
-            float lookUpLimit = Mathf.Min(maxLookUp, Mathf.Max(orbitBelow, MinLookUpDegrees));
+            // Tope de mirar hacia arriba: hasta donde la cámara aún orbita al personaje, más unos pocos grados de solo
+            // inclinación. Cambia suave, porque orbitBelow depende de cerca/lejos/correr suaves.
+            float lookUpLimit = Mathf.Min(maxLookUp, Mathf.Max(orbitBelow + LookUpExtraDegrees, MinLookUpDegrees));
             pitch = Mathf.Max(pitch, -lookUpLimit);
 
             // Hombro: la cámara se corre hacia un lado del personaje. Si hay una pared de ese lado, se cierra el hombro.
