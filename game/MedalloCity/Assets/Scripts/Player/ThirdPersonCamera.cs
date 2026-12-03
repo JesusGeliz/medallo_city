@@ -19,9 +19,10 @@ namespace MedalloCity.Player
     /// cámara baja girando alrededor del personaje (él sigue en pantalla, como en GTA) y luego solo se inclina, hasta casi
     /// el cielo; hacia abajo se puede mirar casi recto.
     ///
-    /// Se acomoda sola: mientras el personaje camina o corre hacia adelante (hasta 60 grados a cada lado) y no se está girando
-    /// la cámara a mano, se pone detrás de él y vuelve a una inclinación normal. Si camina de lado o hacia la cámara, la
-    /// cámara no lo persigue: lo ve de perfil o de frente. Parado no se mueve. Al correr se abre un poco el campo de visión.
+    /// Se acomoda sola: mientras el personaje camina o corre y no se está girando la cámara a mano, la cámara se pone detrás
+    /// de él y vuelve a una inclinación normal. Hacia adelante se acomoda con toda la fuerza; si camina de lado (al curvar)
+    /// también, a la mitad, hasta quedar detrás de él. Si camina hacia la cámara, no lo persigue: lo ve de frente. Parado no se
+    /// mueve. Al correr se abre un poco el campo de visión.
     ///
     /// Espacios cerrados: si una pared o un techo queda entre el personaje y la cámara, la cámara primero SUBE (mira al
     /// personaje desde arriba, como en los interiores de GTA) y, si aun así no cabe, se acerca. Se acerca de golpe (para no
@@ -80,8 +81,16 @@ namespace MedalloCity.Player
         // hasta estos grados bajo la horizontal y sin meterse al piso. Más allá solo se inclina.
         private const float LookUpOrbitLimit = 60f;
 
+        // Acomodo automático detrás del personaje (está en el código para que la escena no lo pise).
+        // RecenterRate: qué tan rápido se acomoda. RecenterMaxAngle: pasado este ángulo entre la cámara y la dirección de
+        // marcha (caminar hacia la cámara) ya no lo persigue y lo ve de frente. De lado (90 grados) sí se acomoda, a la mitad
+        // de fuerza, para que al curvar la cámara termine detrás del personaje.
+        private const float RecenterRate = 1.6f;
+        private const float RecenterMaxAngle = 120f;
+        private const float RecenterFadeStartAngle = 95f;
+
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m (3 dic, f)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m (3 dic, g)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
@@ -103,10 +112,6 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float recenterDelay = 1.5f;
         [Tooltip("Velocidad (m/s) mínima del personaje para que la cámara se acomode.")]
         [SerializeField, Min(0f)] private float recenterMinSpeed = 1f;
-        [Tooltip("Qué tan rápido se pone detrás del personaje (más alto = más rápido).")]
-        [SerializeField, Min(0f)] private float recenterSpeed = 1f;
-        [Tooltip("Solo se acomoda si el personaje va más o menos hacia adelante de la cámara (hasta estos grados de diferencia). Si va de lado o hacia atrás, la cámara no lo persigue.")]
-        [SerializeField, Range(10f, 120f)] private float recenterMaxAngle = 60f;
         [SerializeField, Min(0f)] private float pitchRecenterSpeed = 0.9f;
 
         [Header("Correr")]
@@ -277,12 +282,14 @@ namespace MedalloCity.Player
                 float difference = Mathf.DeltaAngle(yaw, targetYaw);
                 float absDifference = Mathf.Abs(difference);
 
-                // Si el personaje va de lado o hacia la cámara, no se la gira: se queda donde está.
-                if (absDifference < recenterMaxAngle)
+                // Si el personaje va hacia la cámara, no se la gira: lo ve de frente. De lado sí se acomoda (más suave).
+                if (absDifference < RecenterMaxAngle)
                 {
-                    float speedFactor = Mathf.InverseLerp(recenterMinSpeed, 6f, smoothedSpeed);
-                    float weight = 1f - absDifference / recenterMaxAngle;
-                    yaw += difference * (1f - Mathf.Exp(-recenterSpeed * speedFactor * weight * dt));
+                    float speedFactor = Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(recenterMinSpeed, 6f, smoothedSpeed));
+                    float sideFactor = Mathf.Lerp(1f, 0.5f, Mathf.Clamp01(absDifference / 90f));
+                    float fadeOut = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RecenterFadeStartAngle, RecenterMaxAngle, absDifference));
+                    float weight = sideFactor * fadeOut;
+                    yaw += difference * (1f - Mathf.Exp(-RecenterRate * speedFactor * weight * dt));
                     pitch = Mathf.Lerp(pitch, NormalPitchDegrees, 1f - Mathf.Exp(-pitchRecenterSpeed * speedFactor * dt));
                 }
             }
