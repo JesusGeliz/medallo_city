@@ -1,0 +1,25 @@
+{
+  "zona": "coltejer",
+  "descargado_utc": "2026-12-03T05:08:44+00:00",
+  "centro": {
+    "lat": 6.25,
+    "lon": -75.56611
+  },
+  "medio_lado_m": 350.0,
+  "recuadro_sur_oeste_norte_este": [
+    6.246855910887532,
+    -75.56927288825047,
+    6.253144089112468,
+    -75.56294711174952
+  ],
+  "elementos": {
+    "calles": 300,
+    "edificios": 135,
+    "ferrocarril_tranvia": 17,
+    "parques": 13,
+    "otros": 0
+  },
+  "consulta_overpass": "[out:json][timeout:90];\n(\n  way[\"highway\"](6.246856,-75.569273,6.253144,-75.562947);\n  way[\"building\"](6.246856,-75.569273,6.253144,-75.562947);\n  relation[\"building\"](6.246856,-75.569273,6.253144,-75.562947);\n  way[\"railway\"](6.246856,-75.569273,6.253144,-75.562947);\n  way[\"leisure\"](6.246856,-75.569273,6.253144,-75.562947);\n);\nout geom;\n",
+  "osm_base_timestamp": "2026-12-03T05:02:29Z",
+  "licencia": "Datos (c) colaboradores de OpenStreetMap, ODbL. Ver ATTRIBUTION.md."
+}
