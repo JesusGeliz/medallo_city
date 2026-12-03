@@ -254,6 +254,11 @@ def main():
         return 1
 
     base = json.loads(osm_path.read_text(encoding="utf-8"))
+    if base.get("ensanche_aplicado"):
+        print("{} ya trae el ensanche aplicado (ensanchar_mapa.py): mezclarlo con el catastro sin corregir dejaria "
+              "los edificios corridos a medias. Corre primero transform_osm.py y despues este script.".format(
+                  osm_path.name))
+        return 1
     limit = base["medio_lado_m"] + 10.0
     project = make_projector(base["origen"]["lat"], base["origen"]["lon"])
 
