@@ -28,6 +28,10 @@ venv/
 *.csproj
 *.sln
 
+# Copias de recuperacion de escenas que Unity crea al cerrarse mal
+game/MedalloCity/Assets/_Recovery/
+game/MedalloCity/Assets/_Recovery.meta
+
 # --- Unreal Engine (si se elige Unreal) ---
 Binaries/
 DerivedDataCache/
