@@ -1,6 +1,6 @@
 # Pipeline de OpenStreetMap
 
-Convierte datos de OpenStreetMap en el mapa del juego. Se hace por pasos; cada uno se puede repetir con otra zona.
+Convierte datos de OpenStreetMap (y, opcionalmente, del catastro de Medellín) en el mapa del juego. Se hace por pasos; cada uno se puede repetir con otra zona.
 
 Requisito: Python 3.8 o más nuevo. No hay que instalar nada más.
 
@@ -36,20 +36,46 @@ python tools/osm-pipeline/transform_osm.py
 El mapa queda en metros desde el centro de la zona (x = este, z = norte) y conserva la orientación real de las calles. Trae calles con ancho, edificios con altura, tramos de tranvía y parques. Los puntos y contornos son listas planas (`x0, z0, x1, z1, ...`) porque el lector de Unity no entiende listas de listas.
 
 Qué es dato real y qué es estimación:
-- **Altura de edificios.** Cada edificio dice su origen en `altura_origen`: `osm` (etiqueta height), `pisos` (pisos × 3,5 m), `conocida` (puesta a mano, con fuente) o `estimada`. En el Coltejer, de 135 edificios solo 12 traen pisos o altura; el resto queda como `estimada`, un valor inventado entre 9 y 18 m que **no es real**.
+- **Altura de edificios.** Cada edificio dice su origen en `altura_origen`: `osm` (etiqueta height), `pisos` (pisos × 3,5 m), `conocida` (puesta a mano, con fuente), `catastro` (solo en el paso 2b) o `estimada`. En el Coltejer, de 135 edificios solo 12 traen pisos o altura en OpenStreetMap; el resto queda como `estimada`, un valor inventado entre 9 y 18 m que **no es real**.
 - **Ancho de calles.** Si OpenStreetMap no lo trae, se estima por tipo de vía y número de carriles (3,3 m por carril).
 - El script avisa cuando una etiqueta no cuadra (por ejemplo, una altura que contradice los pisos).
+
+## Paso 2b (opcional): mezclar con el catastro (`download_catastro.py` y `merge_catastro.py`)
+
+La Alcaldía de Medellín publica el catastro (capa `Construccion`, servicio ArcGIS `VC_Catastro/MapServer/2`) con el contorno y el número de pisos de cada construcción. Sirve para que casi todos los edificios tengan altura de datos y no inventada.
+
+```
+python tools/osm-pipeline/download_catastro.py
+python tools/osm-pipeline/merge_catastro.py
+```
+
+- `download_catastro.py` baja la zona en una rejilla de 7 × 7 celdas (una consulta grande da error 503) y escribe `data/catastro/raw/coltejer.catastro.json` y su `.meta.json`. Quita las construcciones repetidas entre celdas.
+- `merge_catastro.py` lee ese archivo y el mapa del paso 2, y escribe `game/MedalloCity/Assets/Map/coltejer.catastro.map.json` (mismo formato, con `con_catastro: true`).
+
+Cómo mezcla:
+- Los polígonos del catastro pasan a ser los edificios. Altura = pisos × 3,5 m (`altura_origen: "catastro"`). Sin pisos queda `estimada`.
+- Un edificio de OpenStreetMap cubierto en la mitad o más por el catastro se descarta (sería el mismo edificio dos veces); los que el catastro no cubre se conservan.
+- De OpenStreetMap se aprovechan los nombres y las alturas puestas a mano (el Coltejer, 175 m).
+- Polígonos casi idénticos se reducen al de más pisos, los de menos de 4 m² se descartan y los contornos se simplifican a 0,25 m.
+- Al final imprime una tabla de edificios con nombre comparando la altura de OpenStreetMap con la del catastro y marca `NO CUADRAN` donde difieren mucho.
+
+Límites conocidos: los patios interiores (huecos) no se respetan, el edificio queda macizo; los polígonos del catastro son de predio y pueden solaparse; 3,5 m por piso es una aproximación.
+
+**Licencia sin verificar.** Todavía no se ha confirmado bajo qué términos se pueden redistribuir los datos del catastro. Por eso `data/catastro/` y `*.catastro.map.json` están en `.gitignore` y **no se suben al repositorio**. Cada quien los genera en su computador. Hay que revisar la licencia (GeoMedellín / MEData) antes de publicarlos.
 
 ## Paso 3: leer el mapa en Unity (`Assets/Scripts/Map/` y `Assets/Editor/MapSceneTools.cs`)
 
 Con la escena abierta, el menú **Medallo City > Agregar mapa real (Coltejer) a la escena** agrega un objeto `Mapa_Coltejer` con el componente `MapLoader`, apaga las cuadras grises de prueba y pone al jugador en una calle cerca del Coltejer.
 
+Si existe `Assets/Map/coltejer.catastro.map.json` (paso 2b), el menú lo asigna y `MapLoader` lo usa; si no existe, usa el mapa de solo OpenStreetMap. En un clon nuevo, sin el catastro, todo sigue funcionando. Después de generar el archivo del catastro hay que volver a correr el menú.
+
 El mapa **no se guarda dentro de la escena**: se construye cada vez que se presiona Play a partir del `.map.json`. Si cambias los datos, no hay que rehacer nada en la escena.
 
-Colores de los edificios: naranja = altura conocida, azul = altura sacada de los datos de OpenStreetMap, gris = altura estimada (no real).
+Colores de los edificios: naranja = altura conocida, azul = altura sacada de datos (OpenStreetMap, pisos o catastro), gris = altura estimada (no real).
 
-Estado: el código todavía no se ha probado dentro de Unity.
+Estado: el código compila y corre en Unity 6.3 (confirmado al abrir el mapa en Play), pero solo se ha revisado a simple vista; falta compararlo con la ciudad real.
 
 ## Licencia de los datos
 
 Datos © colaboradores de OpenStreetMap, bajo la ODbL. Ver `ATTRIBUTION.md`.
+Catastro: Subsecretaría de Catastro, Alcaldía de Medellín; licencia sin verificar (ver paso 2b).

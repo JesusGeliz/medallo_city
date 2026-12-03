@@ -11,8 +11,12 @@ namespace MedalloCity.Map
     /// componente, "Construir mapa", para verlo en el editor). Así la escena queda liviana y siempre
     /// refleja el archivo de datos.
     ///
-    /// Las alturas de los edificios son reales solo cuando "altura_origen" es osm, pisos o conocida.
-    /// Las "estimada" son inventadas (ver tools/osm-pipeline/README.md); por eso van en otro color.
+    /// Si existe el mapa mezclado con el catastro (Assets/Map/&lt;zona&gt;.catastro.map.json, hecho por
+    /// merge_catastro.py; NO está en el repositorio), se usa ese; si no, el de solo OpenStreetMap.
+    ///
+    /// Origen de las alturas ("altura_origen"): osm, pisos y catastro vienen de datos (catastro y pisos =
+    /// número de pisos x 3,5 m, una aproximación); conocida es una altura puesta a mano (Coltejer);
+    /// "estimada" es inventada (ver tools/osm-pipeline/README.md) y por eso va en otro color.
     /// </summary>
     public class MapLoader : MonoBehaviour
     {
@@ -27,8 +31,11 @@ namespace MedalloCity.Map
         private const float TramHeight = 0.09f;
         private const float TramWidth = 3f;
 
-        [Tooltip("Archivo del mapa: Assets/Map/coltejer.map.json")]
+        [Tooltip("Archivo del mapa de OpenStreetMap: Assets/Map/coltejer.map.json")]
         [SerializeField] private TextAsset mapJson;
+
+        [Tooltip("Opcional: mapa mezclado con el catastro (Assets/Map/coltejer.catastro.map.json). Si está, se usa este.")]
+        [SerializeField] private TextAsset mapJsonWithCatastro;
 
         [Tooltip("Construir el mapa solo al presionar Play.")]
         [SerializeField] private bool buildOnAwake = true;
@@ -44,13 +51,14 @@ namespace MedalloCity.Map
         [ContextMenu("Construir mapa")]
         public void Build()
         {
-            if (mapJson == null)
+            TextAsset source = mapJsonWithCatastro != null ? mapJsonWithCatastro : mapJson;
+            if (source == null)
             {
                 Debug.LogError("MapLoader: falta el archivo del mapa (Assets/Map/coltejer.map.json).", this);
                 return;
             }
 
-            MapFile map = JsonUtility.FromJson<MapFile>(mapJson.text);
+            MapFile map = JsonUtility.FromJson<MapFile>(source.text);
             if (map == null || map.edificios == null || map.calles == null)
             {
                 Debug.LogError("MapLoader: el archivo del mapa no se pudo leer.", this);
@@ -69,7 +77,7 @@ namespace MedalloCity.Map
             BuildParks(root.transform, map);
             BuildBuildings(root.transform, map);
 
-            Debug.Log("MapLoader: mapa \"" + map.zona + "\" construido (" + map.calles.Length + " calles, " +
+            Debug.Log("MapLoader: mapa \"" + map.zona + "\" construido desde " + source.name + " (" + map.calles.Length + " calles, " +
                       map.edificios.Length + " edificios, " + map.tranvia.Length + " tramos de tranvía, " +
                       map.parques.Length + " parques).", this);
         }
@@ -160,7 +168,7 @@ namespace MedalloCity.Map
             root.transform.SetParent(parent, false);
 
             Material estimated = MakeMaterial("Edificio (altura estimada)", new Color(0.74f, 0.74f, 0.76f));
-            Material known = MakeMaterial("Edificio (altura de los datos)", new Color(0.55f, 0.70f, 0.86f));
+            Material known = MakeMaterial("Edificio (altura de los datos: osm, pisos o catastro)", new Color(0.55f, 0.70f, 0.86f));
             Material landmark = MakeMaterial("Edificio (altura conocida)", new Color(0.92f, 0.58f, 0.30f));
 
             int skipped = 0;

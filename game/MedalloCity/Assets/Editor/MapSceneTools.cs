@@ -12,6 +12,7 @@ namespace MedalloCity.EditorTools
     public static class MapSceneTools
     {
         private const string MapAssetPath = "Assets/Map/coltejer.map.json";
+        private const string CatastroMapAssetPath = "Assets/Map/coltejer.catastro.map.json";
         private const string MapObjectName = "Mapa_Coltejer";
         private const float PlayerSpawnHeight = 1.1f;
 
@@ -27,7 +28,11 @@ namespace MedalloCity.EditorTools
                 return;
             }
 
-            MapFile map = JsonUtility.FromJson<MapFile>(json.text);
+            // El mapa con catastro es opcional (no está en el repositorio): se usa solo si el archivo existe.
+            var catastroJson = AssetDatabase.LoadAssetAtPath<TextAsset>(CatastroMapAssetPath);
+            TextAsset chosen = catastroJson != null ? catastroJson : json;
+
+            MapFile map = JsonUtility.FromJson<MapFile>(chosen.text);
             if (map == null || map.calles == null || map.edificios == null)
             {
                 EditorUtility.DisplayDialog("Medallo City", "No pude leer " + MapAssetPath + ".", "Entendido");
@@ -44,6 +49,7 @@ namespace MedalloCity.EditorTools
 
             var serialized = new SerializedObject(loader);
             serialized.FindProperty("mapJson").objectReferenceValue = json;
+            serialized.FindProperty("mapJsonWithCatastro").objectReferenceValue = catastroJson;
             serialized.ApplyModifiedProperties();
 
             // Las cuadras grises de prueba estorban: se apagan (no se borran).
@@ -57,9 +63,9 @@ namespace MedalloCity.EditorTools
             Selection.activeGameObject = loader.gameObject;
 
             EditorUtility.DisplayDialog("Medallo City",
-                "Mapa agregado: " + map.calles.Length + " calles, " + map.edificios.Length + " edificios.\n\n" +
+                "Mapa agregado (" + chosen.name + "): " + map.calles.Length + " calles, " + map.edificios.Length + " edificios.\n\n" +
                 playerMessage + "\n\nGuarda la escena (Ctrl+S) y presiona Play.\n" +
-                "Edificios naranja: altura conocida. Azules: altura de los datos. Grises: altura estimada, NO real.",
+                "Edificios naranja: altura conocida. Azules: altura de los datos (pisos x 3,5 m). Grises: altura estimada, NO real.",
                 "Listo");
         }
 
