@@ -71,16 +71,16 @@
       "nombre": "Avenida Maracaibo (lado norte de la manzana)",
       "identificacion": "En OpenStreetMap esta via se llama 'Calle 53'. Que Maracaibo sea la calle 53 sale de la descripcion de Jesus (despues de ella sigue la calle 54 y el Parque de Bolivar) y de la posicion en el mapa; no esta confirmado por una fuente oficial.",
       "osm_way_ids": [579003111],
-      "ancho_en_mapa_m": 6.0,
+      "ancho_en_mapa_m": 8.0,
       "sentido_unico": true,
       "extender_hasta_fachadas_m": 3.0,
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "sin bordillo: la acera queda un nivel mas arriba que la calle"},
-        {"tipo": "calzada", "ancho_m": 6.0, "nota": "dos carriles, un solo sentido"},
+        {"tipo": "calzada", "ancho_m": 8.0, "nota": "dos carriles de 4 m, un solo sentido; Jesus dijo (2026-12-03) que es igual a la de la carrera 47"},
         {"tipo": "acera_caminar", "ancho_m": 3.0}
       ],
-      "ancho_total_m": 12.0,
-      "contraste": "Contornos de OpenStreetMap: 9,4 y 10,0 m en 2 puntos (menos que los 12 m a ojo).",
+      "ancho_total_m": 14.0,
+      "contraste": "Contornos de OpenStreetMap: 9,4 y 10,0 m de fachada a fachada en 2 puntos, menos que los 14 m de la seccion (version anterior: calzada de 6 m, 12 m en total). Jesus pidio calzada de 8 m (2026-12-03); con 3 m de acera por lado, la seccion se mete en los edificios de OpenStreetMap donde estos contornos son correctos, y el recorte contra paredes la acorta ahi. Si en Unity se ve angosta, probar recortar_contra_paredes=false como en la carrera 47.",
       "pendiente": "Esta via mide 472 m dentro de la zona y solo se midio el tramo junto a la manzana del Coltejer."
     }
   ]
