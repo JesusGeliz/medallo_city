@@ -14,6 +14,7 @@ namespace MedalloCity.Map
         private const float InsideEpsilon = 1e-6f;
         private const float MaxMiterScale = 2f;
         private const float SpawnMinRoadWidth = 6f;
+        private const float SlabMinWidth = 0.02f;
 
         /// <summary>
         /// Agrega a las listas una cinta plana (la calle) de ancho dado, a la altura y.
@@ -77,55 +78,63 @@ namespace MedalloCity.Map
         }
 
         /// <summary>
-        /// Agrega una losa a lo largo de una calle: una cinta de ancho dado, corrida de lado respecto al eje
-        /// (centerOffset, en metros; positivo = a la izquierda del sentido de los puntos), con la cara de arriba
-        /// a la altura top y paredes laterales hasta bottom. Con top casi igual a bottom queda plana, sin paredes.
-        /// Se usa para aceras, bordillos, franjas de plantas y ciclovías.
+        /// Parte una polilínea en tramos de a lo sumo maxSpacing metros, para poder recortar las piezas de una calle
+        /// contra las paredes de los edificios cada pocos metros.
         /// </summary>
-        public static void AddSlab(List<Vector3> vertices, List<int> triangles, float[] flatPoints,
-            float centerOffset, float width, float top, float bottom)
+        public static List<Vector2> Densify(float[] flatPoints, float maxSpacing)
         {
             List<Vector2> points = ToPoints(flatPoints, true);
+            var result = new List<Vector2>();
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (i > 0)
+                {
+                    Vector2 a = points[i - 1];
+                    Vector2 b = points[i];
+                    int pieces = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) / maxSpacing));
+                    for (int k = 1; k < pieces; k++)
+                    {
+                        result.Add(Vector2.Lerp(a, b, (float)k / pieces));
+                    }
+                }
+
+                result.Add(points[i]);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Agrega una losa a lo largo de una calle. En cada punto, la losa ocupa desde low[i] hasta high[i] metros
+        /// medidos de lado desde el eje (positivo = a la izquierda del sentido de los puntos). La cara de arriba va a
+        /// la altura top y las paredes laterales bajan hasta bottom; con top casi igual a bottom queda plana, sin paredes.
+        /// Si high - low es casi 0 en un punto, la losa desaparece ahí (se usa para cortarla contra una pared).
+        /// Se usa para aceras, bordillos, franjas de plantas, ciclovías, el piso peatonal y la calzada.
+        /// </summary>
+        public static void AddSlab(List<Vector3> vertices, List<int> triangles, List<Vector2> points, StripFrame frame,
+            float[] low, float[] high, float top, float bottom)
+        {
             int count = points.Count;
             if (count < 2)
             {
                 return;
             }
 
-            float half = width * 0.5f;
-
-            // Normal izquierda (en x,z) de cada segmento.
-            var segmentNormals = new Vector2[count - 1];
-            for (int i = 0; i < count - 1; i++)
-            {
-                Vector2 d = (points[i + 1] - points[i]).normalized;
-                segmentNormals[i] = new Vector2(-d.y, d.x);
-            }
-
             var leftEdge = new Vector2[count];
             var rightEdge = new Vector2[count];
+            var present = new bool[count];
             for (int i = 0; i < count; i++)
             {
-                Vector2 normal;
-                float scale = 1f;
-                if (i == 0)
-                {
-                    normal = segmentNormals[0];
-                }
-                else if (i == count - 1)
-                {
-                    normal = segmentNormals[count - 2];
-                }
-                else
-                {
-                    Vector2 sum = segmentNormals[i - 1] + segmentNormals[i];
-                    normal = sum.sqrMagnitude < 1e-6f ? segmentNormals[i] : sum.normalized;
-                    float dot = Vector2.Dot(normal, segmentNormals[i]);
-                    scale = Mathf.Min(MaxMiterScale, 1f / Mathf.Max(0.5f, dot));
-                }
+                present[i] = high[i] - low[i] >= SlabMinWidth;
+                Vector2 normal = frame.Normals[i] * frame.Scales[i];
+                leftEdge[i] = points[i] + normal * high[i];
+                rightEdge[i] = points[i] + normal * low[i];
+            }
 
-                leftEdge[i] = points[i] + normal * ((centerOffset + half) * scale);
-                rightEdge[i] = points[i] + normal * ((centerOffset - half) * scale);
+            var active = new bool[count - 1];
+            for (int i = 0; i < count - 1; i++)
+            {
+                active[i] = present[i] || present[i + 1];
             }
 
             // Cara de arriba (mismo orden de vértices que AddRibbon: se ve desde arriba).
@@ -138,6 +147,11 @@ namespace MedalloCity.Map
 
             for (int i = 0; i < count - 1; i++)
             {
+                if (!active[i])
+                {
+                    continue;
+                }
+
                 int l0 = firstVertex + i * 2;
                 int r0 = l0 + 1;
                 int l1 = l0 + 2;
@@ -151,13 +165,13 @@ namespace MedalloCity.Map
                 return;
             }
 
-            AddSlabWall(vertices, triangles, leftEdge, top, bottom, true);
-            AddSlabWall(vertices, triangles, rightEdge, top, bottom, false);
+            AddSlabWall(vertices, triangles, leftEdge, active, top, bottom, true);
+            AddSlabWall(vertices, triangles, rightEdge, active, top, bottom, false);
         }
 
         // Pared lateral de una losa. Los vértices van aparte de los de la cara de arriba para que cada cara
-        // tenga su propia normal (arista dura).
-        private static void AddSlabWall(List<Vector3> vertices, List<int> triangles, Vector2[] edge,
+        // tenga su propia normal (arista dura). Solo se dibujan los tramos activos.
+        private static void AddSlabWall(List<Vector3> vertices, List<int> triangles, Vector2[] edge, bool[] active,
             float top, float bottom, bool facesLeft)
         {
             int firstVertex = vertices.Count;
@@ -169,6 +183,11 @@ namespace MedalloCity.Map
 
             for (int i = 0; i < edge.Length - 1; i++)
             {
+                if (!active[i])
+                {
+                    continue;
+                }
+
                 int t0 = firstVertex + i * 2;
                 int b0 = t0 + 1;
                 int t1 = t0 + 2;
@@ -184,6 +203,53 @@ namespace MedalloCity.Map
                     triangles.Add(t0); triangles.Add(b1); triangles.Add(b0);
                 }
             }
+        }
+
+        /// <summary>
+        /// Dice si un punto cae dentro de una franja a lo largo de una polilínea: entre lateralLow y lateralHigh metros de
+        /// lado desde el eje (positivo = izquierda del sentido de los puntos), sin pasar de los extremos de la polilínea.
+        /// </summary>
+        public static bool IsInsideStrip(List<Vector2> centerline, Vector2 point, float lateralLow, float lateralHigh)
+        {
+            for (int i = 0; i + 1 < centerline.Count; i++)
+            {
+                Vector2 a = centerline[i];
+                Vector2 d = centerline[i + 1] - a;
+                float length = d.magnitude;
+                if (length < 1e-4f)
+                {
+                    continue;
+                }
+
+                d /= length;
+                Vector2 toPoint = point - a;
+                float along = Vector2.Dot(toPoint, d);
+                if (along < 0f || along > length)
+                {
+                    continue;
+                }
+
+                float lateral = toPoint.y * d.x - toPoint.x * d.y; // positivo a la izquierda de d
+                if (lateral >= lateralLow && lateral <= lateralHigh)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Convierte count puntos, desde start, en la lista plana [x0, z0, x1, z1, ...].</summary>
+        public static float[] ToFlat(List<Vector2> points, int start, int count)
+        {
+            var flat = new float[count * 2];
+            for (int i = 0; i < count; i++)
+            {
+                flat[i * 2] = points[start + i].x;
+                flat[i * 2 + 1] = points[start + i].y;
+            }
+
+            return flat;
         }
 
         /// <summary>Agrega un polígono plano (parque) mirando hacia arriba, a la altura y.</summary>
@@ -319,7 +385,7 @@ namespace MedalloCity.Map
             return false;
         }
 
-        private static bool IsInsidePolygon(List<Vector2> ring, Vector2 point)
+        internal static bool IsInsidePolygon(List<Vector2> ring, Vector2 point)
         {
             bool inside = false;
             for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
@@ -337,7 +403,7 @@ namespace MedalloCity.Map
         }
 
         /// <summary>Convierte [x0, z0, x1, z1, ...] en puntos; con removeDuplicates quita puntos repetidos seguidos.</summary>
-        private static List<Vector2> ToPoints(float[] flat, bool removeDuplicates)
+        internal static List<Vector2> ToPoints(float[] flat, bool removeDuplicates)
         {
             var points = new List<Vector2>();
             if (flat == null)
@@ -455,6 +521,155 @@ namespace MedalloCity.Map
         private static float Side(Vector2 a, Vector2 b, Vector2 p)
         {
             return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        }
+    }
+    /// <summary>
+    /// Normales laterales de una polilínea (con inglete en las uniones), para correr piezas de lado respecto al eje.
+    /// Normals[i] es la normal izquierda (en x,z) y Scales[i] cuánto hay que alargar el corrimiento en una esquina.
+    /// </summary>
+    public sealed class StripFrame
+    {
+        private const float MaxMiterScale = 2f;
+
+        public readonly Vector2[] Normals;
+        public readonly float[] Scales;
+
+        public StripFrame(List<Vector2> points)
+        {
+            int count = points.Count;
+            Normals = new Vector2[count];
+            Scales = new float[count];
+            if (count < 2)
+            {
+                return;
+            }
+
+            var segmentNormals = new Vector2[count - 1];
+            for (int i = 0; i < count - 1; i++)
+            {
+                Vector2 d = (points[i + 1] - points[i]).normalized;
+                segmentNormals[i] = new Vector2(-d.y, d.x);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (i == 0)
+                {
+                    Normals[i] = segmentNormals[0];
+                    Scales[i] = 1f;
+                }
+                else if (i == count - 1)
+                {
+                    Normals[i] = segmentNormals[count - 2];
+                    Scales[i] = 1f;
+                }
+                else
+                {
+                    Vector2 sum = segmentNormals[i - 1] + segmentNormals[i];
+                    Normals[i] = sum.sqrMagnitude < 1e-6f ? segmentNormals[i] : sum.normalized;
+                    float dot = Vector2.Dot(Normals[i], segmentNormals[i]);
+                    Scales[i] = Mathf.Min(MaxMiterScale, 1f / Mathf.Max(0.5f, dot));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Contornos de todos los edificios del mapa, para preguntar a qué distancia queda la pared más cercana en una
+    /// dirección. Se usa para que las calles, aceras y pisos peatonales lleguen hasta la pared y no se metan dentro.
+    /// </summary>
+    public sealed class BuildingIndex
+    {
+        private const float MinHitDistance = 0.01f;
+
+        private readonly List<List<Vector2>> rings = new List<List<Vector2>>();
+        private readonly List<Vector2> mins = new List<Vector2>();
+        private readonly List<Vector2> maxs = new List<Vector2>();
+
+        public BuildingIndex(MapFile map)
+        {
+            foreach (MapBuilding building in map.edificios)
+            {
+                List<Vector2> ring = MapGeometry.ToPoints(building.anillo, false);
+                if (ring.Count < 3)
+                {
+                    continue;
+                }
+
+                Vector2 min = ring[0];
+                Vector2 max = ring[0];
+                foreach (Vector2 p in ring)
+                {
+                    min = Vector2.Min(min, p);
+                    max = Vector2.Max(max, p);
+                }
+
+                rings.Add(ring);
+                mins.Add(min);
+                maxs.Add(max);
+            }
+        }
+
+        public bool IsInside(Vector2 point)
+        {
+            for (int r = 0; r < rings.Count; r++)
+            {
+                if (point.x < mins[r].x || point.x > maxs[r].x || point.y < mins[r].y || point.y > maxs[r].y)
+                {
+                    continue;
+                }
+
+                if (MapGeometry.IsInsidePolygon(rings[r], point))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Distancia desde origin, en la dirección unitaria direction, hasta la primera pared de un edificio;
+        /// devuelve maxDistance si no hay ninguna más cerca. origin debe estar fuera de los edificios.
+        /// </summary>
+        public float DistanceToWall(Vector2 origin, Vector2 direction, float maxDistance)
+        {
+            Vector2 end = origin + direction * maxDistance;
+            Vector2 boxMin = Vector2.Min(origin, end);
+            Vector2 boxMax = Vector2.Max(origin, end);
+            float best = maxDistance;
+
+            for (int r = 0; r < rings.Count; r++)
+            {
+                if (maxs[r].x < boxMin.x || mins[r].x > boxMax.x || maxs[r].y < boxMin.y || mins[r].y > boxMax.y)
+                {
+                    continue;
+                }
+
+                List<Vector2> ring = rings[r];
+                for (int i = 0; i < ring.Count; i++)
+                {
+                    Vector2 a = ring[i];
+                    Vector2 edge = ring[(i + 1) % ring.Count] - a;
+                    float den = direction.x * edge.y - direction.y * edge.x;
+                    if (Mathf.Abs(den) < 1e-9f)
+                    {
+                        continue;
+                    }
+
+                    Vector2 toStart = a - origin;
+                    float t = (toStart.x * edge.y - toStart.y * edge.x) / den;
+                    float u = (toStart.x * direction.y - toStart.y * direction.x) / den;
+                    if (u < 0f || u > 1f || t < MinHitDistance || t >= best)
+                    {
+                        continue;
+                    }
+
+                    best = t;
+                }
+            }
+
+            return best;
         }
     }
 }

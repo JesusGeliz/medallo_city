@@ -46,6 +46,10 @@ namespace MedalloCity.Map
 
         // Metros que se corre toda la sección (calzada incluida) respecto al eje de la vía, hacia el lado de la última pieza.
         public float perfil_desplazamiento;
+
+        // Si es mayor que 0, el piso peatonal de la sección se extiende hasta tocar la pared de los edificios de cada lado,
+        // siempre que la pared quede a menos de estos metros de su borde.
+        public float perfil_extension_fachada;
     }
 
     [Serializable]
