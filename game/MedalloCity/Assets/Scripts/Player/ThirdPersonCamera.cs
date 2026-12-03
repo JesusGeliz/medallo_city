@@ -12,8 +12,9 @@ namespace MedalloCity.Player
     /// Hombro: la cámara está un poco hacia la derecha del personaje (como en GTA), así que el personaje queda a la
     /// izquierda del centro y se ve hacia dónde va. Si una pared queda a ese lado, el hombro se cierra solo.
     ///
-    /// Correr: la cámara se aleja (como en GTA) hasta que el borde de abajo queda casi en los pies; al soltar el control se
-    /// queda así y, al caminar, se va acercando poco a poco al encuadre normal.
+    /// Correr: la cámara se aleja (como en GTA) hasta que el borde de abajo queda casi en los pies, y se pone un poco más
+    /// alta (mira ligeramente desde arriba); al soltar el control se queda así y, al caminar, se va acercando poco a poco al
+    /// encuadre normal. Todos los acercamientos y alejamientos aceleran y frenan suave (SmoothDamp).
     ///
     /// Giro: mouse (con el cursor capturado), flechas del teclado o palanca derecha del control. Al mirar hacia arriba la
     /// cámara baja girando alrededor del personaje (él sigue en pantalla, como en GTA) y luego solo se inclina, hasta casi
@@ -65,14 +66,18 @@ namespace MedalloCity.Player
         private const float RunDistanceMeters = 1.8f;
         private const float RunFocusHeightMeters = 1.15f;
 
+        // Al correr la cámara también sube un poco (grados más inclinada hacia abajo), para no verse tan horizontal.
+        private const float RunPitchExtraDegrees = 8f;
+
         // Velocidades horizontales (m/s): desde RunSpeedThreshold se considera que corre; por debajo de WalkSpeedThreshold
         // está parado (la cámara se queda como está); en medio camina (la cámara se acerca).
         private const float RunSpeedThreshold = 4f;
         private const float WalkSpeedThreshold = 0.5f;
 
-        // Qué tan rápido se aleja al correr (1.2 = ~0,8 s) y qué tan lento se acerca al caminar (0.25 = ~4 s).
-        private const float RunZoomOutPerSecond = 1.2f;
-        private const float WalkZoomInPerSecond = 0.25f;
+        // Tiempos (segundos) de suavizado: alejarse al correr (corto) y acercarse al caminar (largo). Mientras más alto, más
+        // lento y suave. El movimiento acelera y frena solo (SmoothDamp), sin arranques ni paradas bruscas.
+        private const float RunZoomOutSmoothTime = 0.5f;
+        private const float WalkZoomInSmoothTime = 1.8f;
 
         // Inclinación normal (grados hacia abajo) a la que vuelve la cámara al caminar.
         private const float NormalPitchDegrees = 2f;
@@ -90,12 +95,12 @@ namespace MedalloCity.Player
         private const float RecenterFadeStartAngle = 95f;
 
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m (3 dic, g)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m / +8 grados (3 dic, h)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
         [SerializeField] private bool startOnFarCamera;
-        [Tooltip("Qué tan rápido pasa de una a otra (1 = un segundo).")]
+        [Tooltip("Qué tan rápido pasa de una a otra (más alto = más rápido; 3 = un tercio de segundo aprox.).")]
         [SerializeField, Min(0.5f)] private float switchSpeed = 3f;
 
         [Header("Giro")]
@@ -138,6 +143,7 @@ namespace MedalloCity.Player
 
         private bool isFar;
         private float farBlend;
+        private float farBlendVelocity;
 
         private bool hasPose;
         private float currentDistance;
@@ -146,6 +152,7 @@ namespace MedalloCity.Player
 
         // 0 = encuadre normal (cerca); 1 = encuadre de correr (más lejos).
         private float runBlend;
+        private float runBlendVelocity;
 
         private bool hasLastPosition;
         private Vector3 lastPosition;
@@ -186,8 +193,10 @@ namespace MedalloCity.Player
             yaw = transform.eulerAngles.y;
             isFar = startOnFarCamera;
             farBlend = isFar ? 1f : 0f;
+            farBlendVelocity = 0f;
             squeezeLift = 0f;
             runBlend = 0f;
+            runBlendVelocity = 0f;
             hasPose = false;
             hasLastPosition = false;
             SetCursorCaptured(true);
@@ -265,15 +274,20 @@ namespace MedalloCity.Player
             float speed = velocity.magnitude;
             smoothedSpeed = Mathf.Lerp(smoothedSpeed, speed, 1f - Mathf.Exp(-8f * dt));
 
-            // Correr aleja la cámara; parado la deja como está; caminar la va acercando poco a poco.
+            // Correr aleja la cámara; parado la deja como está; caminar la va acercando poco a poco. Se usa SmoothDamp para que
+            // acelere y frene suave (sin cambios bruscos de velocidad al cruzar los umbrales de velocidad).
+            float runTarget = runBlend;
             if (smoothedSpeed >= RunSpeedThreshold)
             {
-                runBlend = Mathf.MoveTowards(runBlend, 1f, RunZoomOutPerSecond * dt);
+                runTarget = 1f;
             }
             else if (smoothedSpeed >= WalkSpeedThreshold)
             {
-                runBlend = Mathf.MoveTowards(runBlend, 0f, WalkZoomInPerSecond * dt);
+                runTarget = 0f;
             }
+
+            float runSmoothTime = smoothedSpeed >= RunSpeedThreshold ? RunZoomOutSmoothTime : WalkZoomInSmoothTime;
+            runBlend = Mathf.Clamp01(Mathf.SmoothDamp(runBlend, runTarget, ref runBlendVelocity, runSmoothTime, Mathf.Infinity, dt));
 
             // La cámara se acomoda sola detrás del personaje mientras este se mueve y no se está girando a mano.
             if (autoRecenter && timeSinceLook >= recenterDelay && speed > recenterMinSpeed)
@@ -294,10 +308,10 @@ namespace MedalloCity.Player
                 }
             }
 
-            // Cámara cerca <-> lejos, con transición suave.
-            farBlend = Mathf.MoveTowards(farBlend, isFar ? 1f : 0f, switchSpeed * dt);
-            float blend = Mathf.SmoothStep(0f, 1f, farBlend);
-            float runSmooth = Mathf.SmoothStep(0f, 1f, runBlend);
+            // Cámara cerca <-> lejos, con transición suave (también si se cambia a mitad de camino).
+            farBlend = Mathf.Clamp01(Mathf.SmoothDamp(farBlend, isFar ? 1f : 0f, ref farBlendVelocity, 0.5f / switchSpeed, Mathf.Infinity, dt));
+            float blend = farBlend;
+            float runSmooth = runBlend;
             float normalDistance = Mathf.Lerp(CloseDistanceMeters, RunDistanceMeters, runSmooth);
             float normalFocusHeight = Mathf.Lerp(CloseFocusHeightMeters, RunFocusHeightMeters, runSmooth);
             float desiredDistance = Mathf.Lerp(normalDistance, FarDistanceMeters, blend);
@@ -340,12 +354,15 @@ namespace MedalloCity.Player
 
             Vector3 focus = head + right * currentShoulder;
 
+            // Al correr la cámara se inclina un poco más hacia abajo (queda más alta y mira desde arriba).
+            float basePitch = pitch + RunPitchExtraDegrees * runSmooth;
+
             // Espacios cerrados: si a la inclinación normal la cámara no cabe detrás del personaje, sube (mira desde
             // arriba) antes de acercarse. Si el jugador mira hacia arriba a propósito, no se toca.
             float targetLift = 0f;
-            if (maxSqueezeLift > 0f && pitch >= -orbitBelow)
+            if (maxSqueezeLift > 0f && basePitch >= -orbitBelow)
             {
-                Vector3 flatBackward = Quaternion.Euler(Mathf.Max(pitch, -orbitBelow), yaw, 0f) * Vector3.back;
+                Vector3 flatBackward = Quaternion.Euler(Mathf.Max(basePitch, -orbitBelow), yaw, 0f) * Vector3.back;
                 float freeDistance = FreeDistance(focus, flatBackward, desiredDistance);
                 float squeeze = 1f - freeDistance / desiredDistance;
                 targetLift = maxSqueezeLift * Mathf.Clamp01((squeeze - 0.15f) / 0.6f);
@@ -354,7 +371,7 @@ namespace MedalloCity.Player
             float liftSpeed = targetLift > squeezeLift ? 6f : 2f;
             squeezeLift = Mathf.Lerp(squeezeLift, targetLift, 1f - Mathf.Exp(-liftSpeed * dt));
 
-            float effectivePitch = Mathf.Min(pitch + squeezeLift, maxLookDownDegrees);
+            float effectivePitch = Mathf.Min(basePitch + squeezeLift, maxLookDownDegrees);
 
             // Al mirar hacia arriba la cámara no baja más de orbitBelow bajo la horizontal (así no se mete al suelo);
             // solo se inclina el resto.
