@@ -18,6 +18,15 @@ namespace MedalloCity.Map
         public double lon;
     }
 
+    // Una pieza de la sección de una calle (acera, bordillo, plantas, calzada, ciclovía...).
+    // Solo las calles corregidas a mano (data/osm/overrides) traen perfil.
+    [Serializable]
+    public class MapStreetPiece
+    {
+        public string tipo;
+        public float ancho;
+    }
+
     [Serializable]
     public class MapStreet
     {
@@ -28,6 +37,12 @@ namespace MedalloCity.Map
         public string ancho_origen;
         public bool sentido_unico;
         public float[] puntos;
+
+        // Sección de la calle de un lado a otro, empezando por el lado de la manzana. Puede venir vacía o nula.
+        public MapStreetPiece[] perfil;
+
+        // De qué lado de la vía (mirando en el sentido de "puntos") queda la primera pieza: "derecha" o "izquierda".
+        public string perfil_lado_inicio;
     }
 
     [Serializable]
@@ -37,7 +52,7 @@ namespace MedalloCity.Map
         public string nombre;
         public string tipo;
         public float altura;
-        public string altura_origen; // "osm", "pisos", "conocida" o "estimada" (esta última NO es un dato real)
+        public string altura_origen; // "osm", "pisos", "catastro", "conocida" o "estimada" (esta última NO es un dato real)
         public float[] anillo;
     }
 

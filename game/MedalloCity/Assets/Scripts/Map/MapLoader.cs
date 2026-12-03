@@ -31,6 +31,12 @@ namespace MedalloCity.Map
         private const float TramHeight = 0.09f;
         private const float TramWidth = 3f;
 
+        // Alturas de las piezas de la sección de una calle (metros sobre el suelo). El bordillo real mide unos 12-15 cm.
+        private const string CalzadaPiece = "calzada";
+        private const float CurbTopHeight = 0.15f;
+        private const float BikeLaneTopHeight = 0.10f; // la ciclovía queda "un poquito" más alta que la calle
+        private const float PlazaTopHeight = 0.07f;
+
         [Tooltip("Archivo del mapa de OpenStreetMap: Assets/Map/coltejer.map.json")]
         [SerializeField] private TextAsset mapJson;
 
@@ -73,6 +79,7 @@ namespace MedalloCity.Map
 
             BuildGround(root.transform, map);
             BuildRoads(root.transform, map);
+            BuildStreetProfiles(root.transform, map);
             BuildTram(root.transform, map);
             BuildParks(root.transform, map);
             BuildBuildings(root.transform, map);
@@ -122,6 +129,12 @@ namespace MedalloCity.Map
 
             foreach (MapStreet street in map.calles)
             {
+                // Una calle con sección propia y sin calzada (la carrera 49 peatonal) se dibuja entera en BuildStreetProfiles.
+                if (HasProfile(street) && !ProfileHasCalzada(street))
+                {
+                    continue;
+                }
+
                 bool walkway = street.tipo == "footway" || street.tipo == "pedestrian" ||
                                street.tipo == "steps" || street.tipo == "cycleway" || street.tipo == "path";
                 if (walkway)
@@ -136,6 +149,111 @@ namespace MedalloCity.Map
 
             CreateFlatObject(parent, "Calles", roadVertices, roadTriangles, new Color(0.20f, 0.20f, 0.22f));
             CreateFlatObject(parent, "Peatonal", walkVertices, walkTriangles, new Color(0.66f, 0.64f, 0.60f));
+        }
+
+        private static bool HasProfile(MapStreet street)
+        {
+            return street.perfil != null && street.perfil.Length > 0;
+        }
+
+        private static bool ProfileHasCalzada(MapStreet street)
+        {
+            foreach (MapStreetPiece piece in street.perfil)
+            {
+                if (piece.tipo == CalzadaPiece)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Dibuja las piezas de la sección de las calles corregidas a mano (aceras, bordillos, plantas, ciclovía).
+        // La calzada no se dibuja aquí: es la cinta de BuildRoads, y el eje de la calle (OpenStreetMap) es su centro.
+        // Cada pieza es una losa con altura y paredes, y lleva collider: el jugador sube a la acera como en la calle real.
+        private static void BuildStreetProfiles(Transform parent, MapFile map)
+        {
+            var vertices = new Dictionary<string, List<Vector3>>();
+            var triangles = new Dictionary<string, List<int>>();
+
+            foreach (MapStreet street in map.calles)
+            {
+                if (!HasProfile(street))
+                {
+                    continue;
+                }
+
+                // Posición del centro de cada pieza medida desde el borde de la primera pieza.
+                float total = 0f;
+                float calzadaCenter = -1f;
+                var centers = new float[street.perfil.Length];
+                for (int i = 0; i < street.perfil.Length; i++)
+                {
+                    centers[i] = total + street.perfil[i].ancho * 0.5f;
+                    if (calzadaCenter < 0f && street.perfil[i].tipo == CalzadaPiece)
+                    {
+                        calzadaCenter = centers[i];
+                    }
+
+                    total += street.perfil[i].ancho;
+                }
+
+                // El eje de la calle es el centro de la calzada; sin calzada, el centro de toda la sección.
+                float reference = calzadaCenter >= 0f ? calzadaCenter : total * 0.5f;
+
+                // Las piezas tempranas quedan a la derecha del eje si la primera pieza está a la derecha, y a la
+                // izquierda si no. En el eje, positivo = izquierda del sentido de los puntos.
+                float direction = street.perfil_lado_inicio == "derecha" ? 1f : -1f;
+
+                for (int i = 0; i < street.perfil.Length; i++)
+                {
+                    MapStreetPiece piece = street.perfil[i];
+                    if (piece.tipo == CalzadaPiece || piece.ancho <= 0f)
+                    {
+                        continue;
+                    }
+
+                    if (!vertices.ContainsKey(piece.tipo))
+                    {
+                        vertices[piece.tipo] = new List<Vector3>();
+                        triangles[piece.tipo] = new List<int>();
+                    }
+
+                    float top = PieceTopHeight(piece.tipo);
+                    float bottom = top > PlazaTopHeight ? 0f : top;
+                    MapGeometry.AddSlab(vertices[piece.tipo], triangles[piece.tipo], street.puntos,
+                        (centers[i] - reference) * direction, piece.ancho, top, bottom);
+                }
+            }
+
+            foreach (KeyValuePair<string, List<Vector3>> entry in vertices)
+            {
+                CreateSolidObject(parent, "Calle: " + entry.Key, entry.Value, triangles[entry.Key],
+                    PieceColor(entry.Key));
+            }
+        }
+
+        private static float PieceTopHeight(string pieceType)
+        {
+            return pieceType == "ciclovia" ? BikeLaneTopHeight
+                : pieceType == "piso_peatonal" ? PlazaTopHeight
+                : CurbTopHeight;
+        }
+
+        private static Color PieceColor(string pieceType)
+        {
+            switch (pieceType)
+            {
+                case "acera_caminar": return new Color(0.66f, 0.64f, 0.60f);
+                case "acerita": return new Color(0.62f, 0.60f, 0.57f);
+                case "zona_bancas_puestos": return new Color(0.55f, 0.50f, 0.44f);
+                case "franja_plantas": return new Color(0.26f, 0.45f, 0.24f);
+                case "bordillo": return new Color(0.78f, 0.78f, 0.76f);
+                case "ciclovia": return new Color(0.58f, 0.30f, 0.27f);
+                case "piso_peatonal": return new Color(0.66f, 0.64f, 0.60f);
+                default: return new Color(0.60f, 0.60f, 0.60f);
+            }
         }
 
         private static void BuildTram(Transform parent, MapFile map)
@@ -216,6 +334,29 @@ namespace MedalloCity.Map
             var go = new GameObject(objectName);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = MakeMaterial(objectName, color);
+        }
+
+        // Como CreateFlatObject, pero con collider (el jugador camina encima).
+        private static void CreateSolidObject(Transform parent, string objectName, List<Vector3> vertices,
+            List<int> triangles, Color color)
+        {
+            if (vertices.Count == 0)
+            {
+                return;
+            }
+
+            var mesh = new Mesh { name = objectName };
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject(objectName);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = MakeMaterial(objectName, color);
         }
 

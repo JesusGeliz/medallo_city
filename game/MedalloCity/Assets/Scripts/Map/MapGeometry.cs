@@ -76,6 +76,116 @@ namespace MedalloCity.Map
             }
         }
 
+        /// <summary>
+        /// Agrega una losa a lo largo de una calle: una cinta de ancho dado, corrida de lado respecto al eje
+        /// (centerOffset, en metros; positivo = a la izquierda del sentido de los puntos), con la cara de arriba
+        /// a la altura top y paredes laterales hasta bottom. Con top casi igual a bottom queda plana, sin paredes.
+        /// Se usa para aceras, bordillos, franjas de plantas y ciclovías.
+        /// </summary>
+        public static void AddSlab(List<Vector3> vertices, List<int> triangles, float[] flatPoints,
+            float centerOffset, float width, float top, float bottom)
+        {
+            List<Vector2> points = ToPoints(flatPoints, true);
+            int count = points.Count;
+            if (count < 2)
+            {
+                return;
+            }
+
+            float half = width * 0.5f;
+
+            // Normal izquierda (en x,z) de cada segmento.
+            var segmentNormals = new Vector2[count - 1];
+            for (int i = 0; i < count - 1; i++)
+            {
+                Vector2 d = (points[i + 1] - points[i]).normalized;
+                segmentNormals[i] = new Vector2(-d.y, d.x);
+            }
+
+            var leftEdge = new Vector2[count];
+            var rightEdge = new Vector2[count];
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 normal;
+                float scale = 1f;
+                if (i == 0)
+                {
+                    normal = segmentNormals[0];
+                }
+                else if (i == count - 1)
+                {
+                    normal = segmentNormals[count - 2];
+                }
+                else
+                {
+                    Vector2 sum = segmentNormals[i - 1] + segmentNormals[i];
+                    normal = sum.sqrMagnitude < 1e-6f ? segmentNormals[i] : sum.normalized;
+                    float dot = Vector2.Dot(normal, segmentNormals[i]);
+                    scale = Mathf.Min(MaxMiterScale, 1f / Mathf.Max(0.5f, dot));
+                }
+
+                leftEdge[i] = points[i] + normal * ((centerOffset + half) * scale);
+                rightEdge[i] = points[i] + normal * ((centerOffset - half) * scale);
+            }
+
+            // Cara de arriba (mismo orden de vértices que AddRibbon: se ve desde arriba).
+            int firstVertex = vertices.Count;
+            for (int i = 0; i < count; i++)
+            {
+                vertices.Add(new Vector3(leftEdge[i].x, top, leftEdge[i].y));
+                vertices.Add(new Vector3(rightEdge[i].x, top, rightEdge[i].y));
+            }
+
+            for (int i = 0; i < count - 1; i++)
+            {
+                int l0 = firstVertex + i * 2;
+                int r0 = l0 + 1;
+                int l1 = l0 + 2;
+                int r1 = l0 + 3;
+                triangles.Add(l0); triangles.Add(l1); triangles.Add(r1);
+                triangles.Add(l0); triangles.Add(r1); triangles.Add(r0);
+            }
+
+            if (top - bottom < 0.01f)
+            {
+                return;
+            }
+
+            AddSlabWall(vertices, triangles, leftEdge, top, bottom, true);
+            AddSlabWall(vertices, triangles, rightEdge, top, bottom, false);
+        }
+
+        // Pared lateral de una losa. Los vértices van aparte de los de la cara de arriba para que cada cara
+        // tenga su propia normal (arista dura).
+        private static void AddSlabWall(List<Vector3> vertices, List<int> triangles, Vector2[] edge,
+            float top, float bottom, bool facesLeft)
+        {
+            int firstVertex = vertices.Count;
+            for (int i = 0; i < edge.Length; i++)
+            {
+                vertices.Add(new Vector3(edge[i].x, top, edge[i].y));
+                vertices.Add(new Vector3(edge[i].x, bottom, edge[i].y));
+            }
+
+            for (int i = 0; i < edge.Length - 1; i++)
+            {
+                int t0 = firstVertex + i * 2;
+                int b0 = t0 + 1;
+                int t1 = t0 + 2;
+                int b1 = t0 + 3;
+                if (facesLeft)
+                {
+                    triangles.Add(t0); triangles.Add(b0); triangles.Add(b1);
+                    triangles.Add(t0); triangles.Add(b1); triangles.Add(t1);
+                }
+                else
+                {
+                    triangles.Add(t0); triangles.Add(t1); triangles.Add(b1);
+                    triangles.Add(t0); triangles.Add(b1); triangles.Add(b0);
+                }
+            }
+        }
+
         /// <summary>Agrega un polígono plano (parque) mirando hacia arriba, a la altura y.</summary>
         public static void AddFlatPolygon(List<Vector3> vertices, List<int> triangles, float[] flatRing, float y)
         {
