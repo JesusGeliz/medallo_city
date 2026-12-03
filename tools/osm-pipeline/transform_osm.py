@@ -21,6 +21,8 @@ Que es dato real y que es estimacion (cada edificio lo dice en "altura_origen"):
 Ancho de calles: si OpenStreetMap no lo trae se estima (carriles x 3,3 m, "ancho_origen": "estimado"). Las calles
 que se han revisado a ojo en el terreno estan en data/osm/overrides/<zona>.calles.json: se aplican por id de via y
 quedan con "ancho_origen": "verificado_a_ojo" (sigue siendo una medida aproximada, no una medida con regla).
+Si la correccion trae "piezas" (acera, bordillo, plantas, calzada...), la calle sale con "perfil" (lista de
+{tipo, ancho}, desde el lado de la manzana) y "perfil_lado_inicio" ("derecha" o "izquierda"): Unity dibuja las piezas.
 
 Uso (desde la raiz del repositorio):
     python tools/osm-pipeline/transform_osm.py
@@ -284,14 +286,21 @@ def main():
                 width, width_origin = float(override["ancho_en_mapa_m"]), "verificado_a_ojo"
                 one_way = bool(override.get("sentido_unico", one_way))
                 overrides_applied.add(osm_id)
+            profile = None
+            if override and override.get("piezas"):
+                profile = [{"tipo": piece["tipo"], "ancho": float(piece["ancho_m"])} for piece in override["piezas"]]
             points = [project(p) for p in geometry]
             for piece in clip_polyline(points, limit):
-                streets.append({
+                street = {
                     "id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["highway"],
                     "ancho": width, "ancho_origen": width_origin,
                     "sentido_unico": one_way,
                     "puntos": flat(piece),
-                })
+                }
+                if profile:
+                    street["perfil"] = profile
+                    street["perfil_lado_inicio"] = override.get("lado_inicio", "izquierda")
+                streets.append(street)
         elif "railway" in tags:
             if tags["railway"] not in ("tram", "light_rail", "rail") or not geometry:
                 continue

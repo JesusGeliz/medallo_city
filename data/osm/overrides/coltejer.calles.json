@@ -4,8 +4,9 @@
   "fuente": "Medidas a ojo de Jesus Geliz, parado en cada calle con Google Maps / Street View (fotos de jul 2024), el 2026-12-03. NO son medidas con regla: tienen un error de uno o dos metros. Cada calle trae su 'contraste' con los contornos de edificios de OpenStreetMap.",
   "como_leerlo": {
     "ancho_en_mapa_m": "Ancho que dibuja el juego hoy: la calzada (los carriles) o, en una calle peatonal, todo el piso de fachada a fachada.",
-    "piezas": "Seccion de la calle, de un lado a otro, empezando por el lado de la manzana del Coltejer. Todavia el juego NO dibuja aceras, plantas ni ciclovia: quedan guardadas para cuando se dibujen.",
-    "ancho_total_m": "Fachada a fachada. transform_osm.py comprueba que sea igual a la suma de las piezas."
+    "piezas": "Seccion de la calle, de un lado a otro, empezando por el lado de la manzana del Coltejer. El juego dibuja cada pieza (menos la calzada, que es la cinta de la calle) como una losa con su altura; ver MapLoader.cs.",
+    "ancho_total_m": "Fachada a fachada. transform_osm.py comprueba que sea igual a la suma de las piezas.",
+    "lado_inicio": "De que lado de la via (mirando en el sentido en que OpenStreetMap la dibuja) queda la primera pieza: 'derecha' o 'izquierda'. Solo importa si la seccion no es simetrica (calle 52: la acera del Coltejer queda a la derecha)."
   },
   "calles": [
     {
@@ -13,6 +14,7 @@
       "identificacion": "En OpenStreetMap esta via se llama 'Avenida de Greiff'. Es la calle 52 por su posicion (pegada al frente del Coltejer, al sur) y porque Jesus la rotula asi; no esta confirmada por un mapa oficial.",
       "osm_way_ids": [34940939],
       "ancho_en_mapa_m": 6.0,
+      "lado_inicio": "derecha",
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a la pared del Coltejer"},
         {"tipo": "zona_bancas_puestos", "ancho_m": 4.0, "nota": "bancas, palmeras, puestos de venta"},
