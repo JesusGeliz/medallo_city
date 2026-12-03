@@ -36,6 +36,13 @@ namespace MedalloCity.Map
         private const float CurbTopHeight = 0.15f;
         private const float BikeLaneTopHeight = 0.10f; // la ciclovía queda "un poquito" más alta que la calle
         private const float PlazaTopHeight = 0.07f;
+        private const float ProfileRoadHeight = 0.06f; // un poco sobre las calles sin sección (0,05) para no parpadear donde se cruzan
+
+        // Cada cuántos metros se corta una pieza de la sección contra las paredes de los edificios, y cada cuántos se revisa
+        // si una vía de OpenStreetMap cae dentro de la sección de una calle corregida.
+        private const float ProfileSampleSpacing = 1.5f;
+        private const float ZoneSampleSpacing = 1f;
+        private const float ZoneMargin = 0.5f;
 
         [Tooltip("Archivo del mapa de OpenStreetMap: Assets/Map/coltejer.map.json")]
         [SerializeField] private TextAsset mapJson;
@@ -120,6 +127,14 @@ namespace MedalloCity.Map
             ground.GetComponent<MeshRenderer>().sharedMaterial = MakeMaterial("Suelo", new Color(0.42f, 0.42f, 0.40f));
         }
 
+        // Franja que ocupa la sección de una calle corregida: su eje y cuánto se abre de lado a lado.
+        private sealed class StreetZone
+        {
+            public List<Vector2> Centerline;
+            public float Low;
+            public float High;
+        }
+
         private static void BuildRoads(Transform parent, MapFile map)
         {
             var roadVertices = new List<Vector3>();
@@ -127,35 +142,141 @@ namespace MedalloCity.Map
             var walkVertices = new List<Vector3>();
             var walkTriangles = new List<int>();
 
+            List<StreetZone> zones = BuildStreetZones(map);
+            int cutWays = 0;
+
             foreach (MapStreet street in map.calles)
             {
-                // Una calle con sección propia y sin calzada (la carrera 49 peatonal) se dibuja entera en BuildStreetProfiles.
-                if (HasProfile(street) && !ProfileHasCalzada(street))
+                // Las calles con sección propia se dibujan enteras en BuildStreetProfiles (calzada, aceras, ciclovía...).
+                if (HasProfile(street))
                 {
                     continue;
                 }
 
-                // Una calle con sección puede tener la calzada corrida respecto al eje de OpenStreetMap: se dibuja como
-                // una losa plana (sin paredes) con ese corrimiento.
-                if (HasProfile(street) && ProfileHasCalzada(street) && !IsWalkwayType(street.tipo))
+                bool walkway = IsWalkwayType(street.tipo);
+                List<Vector3> vertices = walkway ? walkVertices : roadVertices;
+                List<int> triangles = walkway ? walkTriangles : roadTriangles;
+                float y = walkway ? WalkwayHeight : RoadHeight;
+
+                // Solo se recortan las líneas finas (cruces peatonales, aceras, ciclorrutas, escaleras); las calles se dejan enteras.
+                if (zones.Count == 0 || !IsThinLineType(street.tipo))
                 {
-                    MapGeometry.AddSlab(roadVertices, roadTriangles, street.puntos,
-                        ProfileDirection(street) * street.perfil_desplazamiento, street.ancho, RoadHeight, RoadHeight);
+                    MapGeometry.AddRibbon(vertices, triangles, street.puntos, street.ancho, y);
                     continue;
                 }
 
-                if (IsWalkwayType(street.tipo))
+                // Lo que de esta línea caiga dentro de la sección de una calle corregida se quita: ahí la sección ya trae su
+                // calzada, aceras y ciclovía, y la línea de OpenStreetMap (cruce peatonal, acera o ciclorruta) se vería encima.
+                List<Vector2> dense = MapGeometry.Densify(street.puntos, ZoneSampleSpacing);
+                var keep = new bool[dense.Count];
+                bool anyRemoved = false;
+                for (int i = 0; i < dense.Count; i++)
                 {
-                    MapGeometry.AddRibbon(walkVertices, walkTriangles, street.puntos, street.ancho, WalkwayHeight);
+                    keep[i] = !InsideAnyZone(zones, dense[i]);
+                    anyRemoved |= !keep[i];
                 }
-                else
+
+                if (!anyRemoved)
                 {
-                    MapGeometry.AddRibbon(roadVertices, roadTriangles, street.puntos, street.ancho, RoadHeight);
+                    MapGeometry.AddRibbon(vertices, triangles, street.puntos, street.ancho, y);
+                    continue;
                 }
+
+                cutWays++;
+                int runStart = -1;
+                for (int i = 0; i <= dense.Count; i++)
+                {
+                    bool kept = i < dense.Count && keep[i];
+                    if (kept && runStart < 0)
+                    {
+                        runStart = i;
+                    }
+                    else if (!kept && runStart >= 0)
+                    {
+                        if (i - runStart >= 2)
+                        {
+                            MapGeometry.AddRibbon(vertices, triangles, MapGeometry.ToFlat(dense, runStart, i - runStart),
+                                street.ancho, y);
+                        }
+
+                        runStart = -1;
+                    }
+                }
+            }
+
+            if (cutWays > 0)
+            {
+                Debug.Log("MapLoader: " + cutWays + " líneas de OpenStreetMap (cruces peatonales, aceras, ciclorrutas) " +
+                          "se recortaron donde caen dentro de la sección de una calle corregida.");
             }
 
             CreateFlatObject(parent, "Calles", roadVertices, roadTriangles, new Color(0.20f, 0.20f, 0.22f));
             CreateFlatObject(parent, "Peatonal", walkVertices, walkTriangles, new Color(0.66f, 0.64f, 0.60f));
+        }
+
+        private static List<StreetZone> BuildStreetZones(MapFile map)
+        {
+            var zones = new List<StreetZone>();
+            foreach (MapStreet street in map.calles)
+            {
+                if (!HasProfile(street))
+                {
+                    continue;
+                }
+
+                float low;
+                float high;
+                ProfileLateralExtent(street, out low, out high);
+                zones.Add(new StreetZone
+                {
+                    Centerline = MapGeometry.Densify(street.puntos, ProfileSampleSpacing),
+                    Low = low - ZoneMargin - street.perfil_extension_fachada,
+                    High = high + ZoneMargin + street.perfil_extension_fachada,
+                });
+            }
+
+            return zones;
+        }
+
+        private static bool InsideAnyZone(List<StreetZone> zones, Vector2 point)
+        {
+            foreach (StreetZone zone in zones)
+            {
+                if (MapGeometry.IsInsideStrip(zone.Centerline, point, zone.Low, zone.High))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Cuánto se abre la sección de lado a lado desde el eje de la calle (positivo = izquierda), con el corrimiento aplicado.
+        private static void ProfileLateralExtent(MapStreet street, out float low, out float high)
+        {
+            float total = 0f;
+            float calzadaCenter = -1f;
+            foreach (MapStreetPiece piece in street.perfil)
+            {
+                if (calzadaCenter < 0f && piece.tipo == CalzadaPiece)
+                {
+                    calzadaCenter = total + piece.ancho * 0.5f;
+                }
+
+                total += piece.ancho;
+            }
+
+            float reference = calzadaCenter >= 0f ? calzadaCenter : total * 0.5f;
+            float direction = ProfileDirection(street);
+            float a = (0f - reference + street.perfil_desplazamiento) * direction;
+            float b = (total - reference + street.perfil_desplazamiento) * direction;
+            low = Mathf.Min(a, b);
+            high = Mathf.Max(a, b);
+        }
+
+        private static bool IsThinLineType(string streetType)
+        {
+            return streetType == "footway" || streetType == "cycleway" || streetType == "path" || streetType == "steps";
         }
 
         private static bool IsWalkwayType(string streetType)
@@ -175,26 +296,19 @@ namespace MedalloCity.Map
             return street.perfil != null && street.perfil.Length > 0;
         }
 
-        private static bool ProfileHasCalzada(MapStreet street)
-        {
-            foreach (MapStreetPiece piece in street.perfil)
-            {
-                if (piece.tipo == CalzadaPiece)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // Dibuja las piezas de la sección de las calles corregidas a mano (aceras, bordillos, plantas, ciclovía).
-        // La calzada no se dibuja aquí: es la cinta de BuildRoads, y el eje de la calle (OpenStreetMap) es su centro.
-        // Cada pieza es una losa con altura y paredes, y lleva collider: el jugador sube a la acera como en la calle real.
+        // Dibuja la sección de las calles corregidas a mano: calzada, aceras, bordillos, plantas, ciclovía, piso peatonal.
+        // Cada pieza se corta contra las paredes de los edificios (nada se mete dentro de una estructura) y las piezas de los
+        // extremos de la sección se estiran hasta tocar la pared, si queda cerca (extender_hasta_fachadas_m).
+        // Las piezas con altura llevan collider: el jugador sube a la acera como en la calle real.
         private static void BuildStreetProfiles(Transform parent, MapFile map)
         {
-            var vertices = new Dictionary<string, List<Vector3>>();
-            var triangles = new Dictionary<string, List<int>>();
+            var solidVertices = new Dictionary<string, List<Vector3>>();
+            var solidTriangles = new Dictionary<string, List<int>>();
+            var roadVertices = new List<Vector3>();
+            var roadTriangles = new List<int>();
+            var buildings = new BuildingIndex(map);
+            int streetsDrawn = 0;
+            int clippedPieces = 0;
 
             foreach (MapStreet street in map.calles)
             {
@@ -224,32 +338,121 @@ namespace MedalloCity.Map
                 // Las piezas tempranas quedan a la derecha del eje si la primera pieza está a la derecha, y a la
                 // izquierda si no. En el eje, positivo = izquierda del sentido de los puntos.
                 float direction = ProfileDirection(street);
+                float shift = street.perfil_desplazamiento;
+                float extension = street.perfil_extension_fachada;
 
-                for (int i = 0; i < street.perfil.Length; i++)
+                List<Vector2> points = MapGeometry.Densify(street.puntos, ProfileSampleSpacing);
+                if (points.Count < 2)
                 {
-                    MapStreetPiece piece = street.perfil[i];
-                    if (piece.tipo == CalzadaPiece || piece.ancho <= 0f)
+                    continue;
+                }
+
+                var frame = new StripFrame(points);
+                float reach = total * 0.5f + Mathf.Abs(shift) + extension + 1f;
+
+                // Distancia del eje a la pared más cercana a cada lado, en cada punto.
+                var wallLeft = new float[points.Count];
+                var wallRight = new float[points.Count];
+                for (int i = 0; i < points.Count; i++)
+                {
+                    if (buildings.IsInside(points[i]))
+                    {
+                        // El eje de la vía pasa por dentro de un contorno (dato raro): no se recorta ahí.
+                        wallLeft[i] = reach;
+                        wallRight[i] = reach;
+                    }
+                    else
+                    {
+                        wallLeft[i] = buildings.DistanceToWall(points[i], frame.Normals[i], reach);
+                        wallRight[i] = buildings.DistanceToWall(points[i], -frame.Normals[i], reach);
+                    }
+                }
+
+                streetsDrawn++;
+                int pieceCount = street.perfil.Length;
+                for (int j = 0; j < pieceCount; j++)
+                {
+                    MapStreetPiece piece = street.perfil[j];
+                    if (piece.ancho <= 0f)
                     {
                         continue;
                     }
 
-                    if (!vertices.ContainsKey(piece.tipo))
+                    bool isRoad = piece.tipo == CalzadaPiece;
+                    float offset = (centers[j] - reference + shift) * direction;
+                    float half = piece.ancho * 0.5f;
+
+                    // Lado de la pieza que da al borde de la sección (hacia los edificios): ahí se estira hasta la pared.
+                    bool firstPiece = j == 0;
+                    bool lastPiece = j == pieceCount - 1;
+                    bool stretchLow = extension > 0f && ((firstPiece && direction > 0f) || (lastPiece && direction < 0f));
+                    bool stretchHigh = extension > 0f && ((firstPiece && direction < 0f) || (lastPiece && direction > 0f));
+
+                    var low = new float[points.Count];
+                    var high = new float[points.Count];
+                    bool clipped = false;
+                    for (int i = 0; i < points.Count; i++)
                     {
-                        vertices[piece.tipo] = new List<Vector3>();
-                        triangles[piece.tipo] = new List<int>();
+                        float lo = offset - half;
+                        float hi = offset + half;
+                        if (stretchHigh && wallLeft[i] <= hi + extension)
+                        {
+                            hi = wallLeft[i];
+                        }
+
+                        if (stretchLow && wallRight[i] <= -lo + extension)
+                        {
+                            lo = -wallRight[i];
+                        }
+
+                        float clampedLo = Mathf.Max(lo, -wallRight[i]);
+                        float clampedHi = Mathf.Min(hi, wallLeft[i]);
+                        if (clampedHi < clampedLo)
+                        {
+                            clampedLo = Mathf.Clamp(offset, -wallRight[i], wallLeft[i]);
+                            clampedHi = clampedLo;
+                        }
+
+                        clipped |= clampedLo > lo + 0.01f || clampedHi < hi - 0.01f;
+                        low[i] = clampedLo;
+                        high[i] = clampedHi;
+                    }
+
+                    if (clipped)
+                    {
+                        clippedPieces++;
+                    }
+
+                    if (isRoad)
+                    {
+                        MapGeometry.AddSlab(roadVertices, roadTriangles, points, frame, low, high, ProfileRoadHeight, ProfileRoadHeight);
+                        continue;
+                    }
+
+                    if (!solidVertices.ContainsKey(piece.tipo))
+                    {
+                        solidVertices[piece.tipo] = new List<Vector3>();
+                        solidTriangles[piece.tipo] = new List<int>();
                     }
 
                     float top = PieceTopHeight(piece.tipo);
                     float bottom = top > PlazaTopHeight ? 0f : top;
-                    MapGeometry.AddSlab(vertices[piece.tipo], triangles[piece.tipo], street.puntos,
-                        (centers[i] - reference + street.perfil_desplazamiento) * direction, piece.ancho, top, bottom);
+                    MapGeometry.AddSlab(solidVertices[piece.tipo], solidTriangles[piece.tipo], points, frame,
+                        low, high, top, bottom);
                 }
             }
 
-            foreach (KeyValuePair<string, List<Vector3>> entry in vertices)
+            CreateFlatObject(parent, "Calzadas con sección", roadVertices, roadTriangles, new Color(0.20f, 0.20f, 0.22f));
+            foreach (KeyValuePair<string, List<Vector3>> entry in solidVertices)
             {
-                CreateSolidObject(parent, "Calle: " + entry.Key, entry.Value, triangles[entry.Key],
+                CreateSolidObject(parent, "Calle: " + entry.Key, entry.Value, solidTriangles[entry.Key],
                     PieceColor(entry.Key));
+            }
+
+            if (streetsDrawn > 0)
+            {
+                Debug.Log("MapLoader: sección dibujada en " + streetsDrawn + " calles; " + clippedPieces +
+                          " piezas se recortaron o estiraron contra paredes de edificios.");
             }
         }
 
