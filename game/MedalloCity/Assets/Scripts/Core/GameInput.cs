@@ -233,6 +233,28 @@ namespace MedalloCity.Core
             }
         }
 
+        /// <summary>
+        /// Verdadero solo en el cuadro en que se presiona cambiar de cámara (cerca / lejos): tecla V, o el botón
+        /// Select / View del control (el pequeño de la izquierda, en el centro).
+        /// </summary>
+        public static bool CameraTogglePressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                Keyboard keyboard = Keyboard.current;
+                Gamepad gamepad = Gamepad.current;
+                bool keyboardToggle = keyboard != null && keyboard.vKey.wasPressedThisFrame;
+                bool gamepadToggle = gamepad != null && gamepad.selectButton.wasPressedThisFrame;
+                return keyboardToggle || gamepadToggle;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                return Input.GetKeyDown(KeyCode.V);
+#else
+                return false;
+#endif
+            }
+        }
+
         /// <summary>Verdadero solo en el cuadro en que se presiona Escape (liberar el mouse).</summary>
         public static bool ReleaseCursorPressed
         {
