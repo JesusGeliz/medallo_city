@@ -37,8 +37,16 @@ El mapa queda en metros desde el centro de la zona (x = este, z = norte) y conse
 
 Qué es dato real y qué es estimación:
 - **Altura de edificios.** Cada edificio dice su origen en `altura_origen`: `osm` (etiqueta height), `pisos` (pisos × 3,5 m), `conocida` (puesta a mano, con fuente), `catastro` (solo en el paso 2b) o `estimada`. En el Coltejer, de 135 edificios solo 12 traen pisos o altura en OpenStreetMap; el resto queda como `estimada`, un valor inventado entre 9 y 18 m que **no es real**.
-- **Ancho de calles.** Si OpenStreetMap no lo trae, se estima por tipo de vía y número de carriles (3,3 m por carril).
+- **Ancho de calles.** Si OpenStreetMap no lo trae, se estima por tipo de vía y número de carriles (3,3 m por carril). Las calles revisadas en el terreno se corrigen en `data/osm/overrides/coltejer.calles.json` (ver abajo) y quedan con `ancho_origen: "verificado_a_ojo"`.
 - El script avisa cuando una etiqueta no cuadra (por ejemplo, una altura que contradice los pisos).
+
+### Correcciones a mano de las calles (`data/osm/overrides/`)
+
+`data/osm/overrides/coltejer.calles.json` guarda las calles que se han revisado con Google Maps / Street View, una manzana a la vez. Cada entrada trae el id de la vía de OpenStreetMap (`osm_way_ids`), el ancho que dibuja el juego (`ancho_en_mapa_m`), la sección completa de un lado a otro (`piezas`: acera, bancas, plantas, bordillo, calzada, ciclovía) y el contraste con los contornos de edificios de OpenStreetMap. `transform_osm.py` las aplica solo y comprueba que `ancho_total_m` sea la suma de las piezas.
+
+Son medidas **a ojo** (error de uno o dos metros), no medidas con regla. Hoy el juego solo usa el ancho de la calzada (o de todo el piso en una calle peatonal) y el sentido único; las aceras, plantas y ciclovías quedan guardadas pero todavía no se dibujan. Una corrección se aplica a toda la vía de OpenStreetMap, aunque se haya medido solo el tramo junto a la manzana.
+
+Primera manzana revisada (Coltejer): calle 52 (en OpenStreetMap, "Avenida de Greiff"), carrera 49 peatonal, carrera 47 y avenida Maracaibo (en OpenStreetMap, "Calle 53"). Que Maracaibo sea la calle 53 y que Greiff sea la calle 52 salen de la posición y de la descripción, y falta confirmarlos con una fuente oficial.
 
 ## Paso 2b (opcional): mezclar con el catastro (`download_catastro.py` y `merge_catastro.py`)
 

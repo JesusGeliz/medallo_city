@@ -18,6 +18,10 @@ Que es dato real y que es estimacion (cada edificio lo dice en "altura_origen"):
     "estimada"   -> el edificio no trae altura ni pisos: se inventa una entre 9 y 18 m
                     (siempre la misma para el mismo edificio). NO es un dato real.
 
+Ancho de calles: si OpenStreetMap no lo trae se estima (carriles x 3,3 m, "ancho_origen": "estimado"). Las calles
+que se han revisado a ojo en el terreno estan en data/osm/overrides/<zona>.calles.json: se aplican por id de via y
+quedan con "ancho_origen": "verificado_a_ojo" (sigue siendo una medida aproximada, no una medida con regla).
+
 Uso (desde la raiz del repositorio):
     python tools/osm-pipeline/transform_osm.py
     python tools/osm-pipeline/transform_osm.py --name coltejer
@@ -55,6 +59,7 @@ SKIPPED_HIGHWAYS = {"platform", "elevator"}
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_FOLDER = REPO_ROOT / "data" / "osm" / "raw"
 OUT_FOLDER = REPO_ROOT / "game" / "MedalloCity" / "Assets" / "Map"
+OVERRIDES_FOLDER = REPO_ROOT / "data" / "osm" / "overrides"
 
 
 def make_projector(lat0, lon0):
@@ -196,6 +201,28 @@ def outer_rings(element, project):
     return rings
 
 
+def load_street_overrides(zone):
+    """Lee data/osm/overrides/<zona>.calles.json. Devuelve ({id de via: correccion}, lista de problemas)."""
+    path = OVERRIDES_FOLDER / "{}.calles.json".format(zone)
+    if not path.exists():
+        return {}, []
+    overrides, problems = {}, []
+    for entry in json.loads(path.read_text(encoding="utf-8")).get("calles", []):
+        name = entry.get("nombre", "?")
+        pieces = entry.get("piezas", [])
+        declared = entry.get("ancho_total_m")
+        if pieces and declared is not None:
+            total = round(sum(piece["ancho_m"] for piece in pieces), 2)
+            if abs(total - declared) > 0.01:
+                problems.append("{}: ancho_total_m dice {} pero las piezas suman {}".format(name, declared, total))
+        if float(entry["ancho_en_mapa_m"]) <= 0:
+            problems.append("{}: ancho_en_mapa_m debe ser mayor que 0".format(name))
+            continue
+        for way_id in entry["osm_way_ids"]:
+            overrides[int(way_id)] = entry
+    return overrides, problems
+
+
 def main():
     parser = argparse.ArgumentParser(description="Convierte datos crudos de OSM en el mapa en metros.")
     parser.add_argument("--name", default="coltejer", help="nombre de la zona")
@@ -216,6 +243,9 @@ def main():
 
     streets, buildings, trams, parks = [], [], [], []
     warnings, skipped = [], {"calles": 0, "edificios": 0, "parques": 0}
+    street_overrides, override_problems = load_street_overrides(args.name)
+    warnings.extend("correcciones de calles: " + problem for problem in override_problems)
+    overrides_applied = set()
 
     for element in raw["elements"]:
         tags = element.get("tags", {})
@@ -248,12 +278,18 @@ def main():
             if tags["highway"] in SKIPPED_HIGHWAYS or not geometry:
                 continue
             width, width_origin = road_width(tags)
+            one_way = tags.get("oneway") == "yes"
+            override = street_overrides.get(osm_id)
+            if override:
+                width, width_origin = float(override["ancho_en_mapa_m"]), "verificado_a_ojo"
+                one_way = bool(override.get("sentido_unico", one_way))
+                overrides_applied.add(osm_id)
             points = [project(p) for p in geometry]
             for piece in clip_polyline(points, limit):
                 streets.append({
                     "id": osm_id, "nombre": tags.get("name", ""), "tipo": tags["highway"],
                     "ancho": width, "ancho_origen": width_origin,
-                    "sentido_unico": tags.get("oneway") == "yes",
+                    "sentido_unico": one_way,
                     "puntos": flat(piece),
                 })
         elif "railway" in tags:
@@ -296,6 +332,11 @@ def main():
     print("Zona {}: {} calles, {} edificios, {} tramos de tranvia, {} parques".format(
         args.name, len(streets), len(buildings), len(trams), len(parks)))
     print("Alturas de edificios por origen: {}".format(origins))
+    if street_overrides:
+        print("Calles corregidas a mano: {} de {} vias".format(len(overrides_applied), len(street_overrides)))
+        for way_id in sorted(set(street_overrides) - overrides_applied):
+            warnings.append("correccion de la via {} ({}): esa via no esta en los datos descargados".format(
+                way_id, street_overrides[way_id].get("nombre", "?")))
     for warning in warnings:
         print("  AVISO: {}".format(warning))
     print("Escrito: {} ({:.0f} KB)".format(out_path.relative_to(REPO_ROOT), out_path.stat().st_size / 1024))

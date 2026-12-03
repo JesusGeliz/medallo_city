@@ -1,0 +1,76 @@
+{
+  "zona": "coltejer",
+  "que_es": "Correcciones a las calles de OpenStreetMap hechas a mano. transform_osm.py las aplica por id de via (osm_way_ids) y pisan el ancho estimado (carriles x 3,3 m).",
+  "fuente": "Medidas a ojo de Jesus Geliz, parado en cada calle con Google Maps / Street View (fotos de jul 2024), el 2026-12-03. NO son medidas con regla: tienen un error de uno o dos metros. Cada calle trae su 'contraste' con los contornos de edificios de OpenStreetMap.",
+  "como_leerlo": {
+    "ancho_en_mapa_m": "Ancho que dibuja el juego hoy: la calzada (los carriles) o, en una calle peatonal, todo el piso de fachada a fachada.",
+    "piezas": "Seccion de la calle, de un lado a otro, empezando por el lado de la manzana del Coltejer. Todavia el juego NO dibuja aceras, plantas ni ciclovia: quedan guardadas para cuando se dibujen.",
+    "ancho_total_m": "Fachada a fachada. transform_osm.py comprueba que sea igual a la suma de las piezas."
+  },
+  "calles": [
+    {
+      "nombre": "Calle 52 (frente del Coltejer)",
+      "identificacion": "En OpenStreetMap esta via se llama 'Avenida de Greiff'. Es la calle 52 por su posicion (pegada al frente del Coltejer, al sur) y porque Jesus la rotula asi; no esta confirmada por un mapa oficial.",
+      "osm_way_ids": [34940939],
+      "ancho_en_mapa_m": 6.0,
+      "piezas": [
+        {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a la pared del Coltejer"},
+        {"tipo": "zona_bancas_puestos", "ancho_m": 4.0, "nota": "bancas, palmeras, puestos de venta"},
+        {"tipo": "franja_plantas", "ancho_m": 1.0},
+        {"tipo": "bordillo", "ancho_m": 0.12},
+        {"tipo": "calzada", "ancho_m": 6.0, "nota": "dos carriles de unos 3 m, con taxis, busetas y motos"},
+        {"tipo": "bordillo", "ancho_m": 0.12, "nota": "la ciclovia queda un poquito mas alta que la calle"},
+        {"tipo": "ciclovia", "ancho_m": 1.4, "nota": "dos carriles de 0,7 m"},
+        {"tipo": "acerita", "ancho_m": 1.0},
+        {"tipo": "franja_plantas", "ancho_m": 1.0},
+        {"tipo": "zona_bancas_puestos", "ancho_m": 4.0},
+        {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a los locales"}
+      ],
+      "ancho_total_m": 24.64,
+      "contraste": "Contornos de edificios de OpenStreetMap: 19,4 a 21,9 m de fachada a fachada, pero en solo 2 puntos (casi no hay edificios de OSM al otro lado). La suma de las piezas da 24,64 m.",
+      "pendiente": "En esta via la ciclovia 'Ciclorruta La Playa' de OpenStreetMap sigue como linea aparte: revisar si se duplica con la ciclovia de la seccion."
+    },
+    {
+      "nombre": "Carrera 49 (peatonal, al lado del Coltejer)",
+      "osm_way_ids": [31961478],
+      "ancho_en_mapa_m": 8.0,
+      "piezas": [
+        {"tipo": "piso_peatonal", "ancho_m": 8.0, "nota": "de la pared del Coltejer a los locales del frente"}
+      ],
+      "ancho_total_m": 8.0,
+      "contraste": "NO CUADRA: los contornos de edificios de OpenStreetMap dan 10,6 a 13,2 m de fachada a fachada (5 puntos), frente a 8 m a ojo. Puede ser un error de uno de los dos; el Coltejer tiene columnas y retrocesos en la base.",
+      "pendiente": "Medir el ancho real con la regla de Google Maps en vista satelital (a un zoom normal) y decidir cual valor queda."
+    },
+    {
+      "nombre": "Carrera 47 (lado opuesto de la manzana)",
+      "osm_way_ids": [32491775],
+      "ancho_en_mapa_m": 6.0,
+      "sentido_unico": true,
+      "piezas": [
+        {"tipo": "acera_caminar", "ancho_m": 3.0},
+        {"tipo": "bordillo", "ancho_m": 0.12},
+        {"tipo": "calzada", "ancho_m": 6.0, "nota": "dos carriles, un solo sentido"},
+        {"tipo": "bordillo", "ancho_m": 0.12},
+        {"tipo": "acera_caminar", "ancho_m": 3.0}
+      ],
+      "ancho_total_m": 12.24,
+      "contraste": "Contornos de OpenStreetMap: 15,1 m en el unico punto con edificios a los dos lados.",
+      "pendiente": "Esta via mide 483 m dentro de la zona y solo se midio el tramo junto a la manzana del Coltejer; el ancho se aplica a toda la via."
+    },
+    {
+      "nombre": "Avenida Maracaibo (lado norte de la manzana)",
+      "identificacion": "En OpenStreetMap esta via se llama 'Calle 53'. Que Maracaibo sea la calle 53 sale de la descripcion de Jesus (despues de ella sigue la calle 54 y el Parque de Bolivar) y de la posicion en el mapa; no esta confirmado por una fuente oficial.",
+      "osm_way_ids": [579003111],
+      "ancho_en_mapa_m": 6.0,
+      "sentido_unico": true,
+      "piezas": [
+        {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "sin bordillo: la acera queda un nivel mas arriba que la calle"},
+        {"tipo": "calzada", "ancho_m": 6.0, "nota": "dos carriles, un solo sentido"},
+        {"tipo": "acera_caminar", "ancho_m": 3.0}
+      ],
+      "ancho_total_m": 12.0,
+      "contraste": "Contornos de OpenStreetMap: 9,4 y 10,0 m en 2 puntos (menos que los 12 m a ojo).",
+      "pendiente": "Esta via mide 472 m dentro de la zona y solo se midio el tramo junto a la manzana del Coltejer."
+    }
+  ]
+}
