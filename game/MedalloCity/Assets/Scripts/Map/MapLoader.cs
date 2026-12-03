@@ -44,6 +44,10 @@ namespace MedalloCity.Map
         private const float ZoneSampleSpacing = 1f;
         private const float ZoneMargin = 0.5f;
 
+        // En las calles sin recorte, la acera llega hasta la pared más retirada de la cuadra: se busca a esta distancia, a cada
+        // lado de cada punto, a lo largo de la calle (una cuadra del centro mide unos 100 m).
+        private const float ProfileBlockWindow = 60f;
+
         [Tooltip("Archivo del mapa de OpenStreetMap: Assets/Map/coltejer.map.json")]
         [SerializeField] private TextAsset mapJson;
 
@@ -340,6 +344,7 @@ namespace MedalloCity.Map
                 float direction = ProfileDirection(street);
                 float shift = street.perfil_desplazamiento;
                 float extension = street.perfil_extension_fachada;
+                bool noClip = street.perfil_sin_recorte;
 
                 List<Vector2> points = MapGeometry.Densify(street.puntos, ProfileSampleSpacing);
                 if (points.Count < 2)
@@ -366,6 +371,17 @@ namespace MedalloCity.Map
                         wallLeft[i] = buildings.DistanceToWall(points[i], frame.Normals[i], reach);
                         wallRight[i] = buildings.DistanceToWall(points[i], -frame.Normals[i], reach);
                     }
+                }
+
+                // Sin recorte: la pared que cuenta en cada punto es la más retirada de la cuadra (de las que hay a la vista), no la
+                // de ese punto. Así una estructura que sobresale no angosta la acera: el piso peatonal pasa por debajo de ella.
+                float[] blockLeft = wallLeft;
+                float[] blockRight = wallRight;
+                if (noClip)
+                {
+                    int span = Mathf.CeilToInt(ProfileBlockWindow / ProfileSampleSpacing);
+                    blockLeft = FarthestWallInWindow(wallLeft, reach, span);
+                    blockRight = FarthestWallInWindow(wallRight, reach, span);
                 }
 
                 streetsDrawn++;
@@ -395,22 +411,28 @@ namespace MedalloCity.Map
                     {
                         float lo = offset - half;
                         float hi = offset + half;
-                        if (stretchHigh && wallLeft[i] <= hi + extension)
+                        // Sin recorte, la pieza solo se estira hacia afuera (rellena el hueco hasta la pared) y nunca se acorta.
+                        if (stretchHigh && blockLeft[i] <= hi + extension && (!noClip || blockLeft[i] > hi))
                         {
-                            hi = wallLeft[i];
+                            hi = blockLeft[i];
                         }
 
-                        if (stretchLow && wallRight[i] <= -lo + extension)
+                        if (stretchLow && blockRight[i] <= -lo + extension && (!noClip || blockRight[i] > -lo))
                         {
-                            lo = -wallRight[i];
+                            lo = -blockRight[i];
                         }
 
-                        float clampedLo = Mathf.Max(lo, -wallRight[i]);
-                        float clampedHi = Mathf.Min(hi, wallLeft[i]);
-                        if (clampedHi < clampedLo)
+                        float clampedLo = lo;
+                        float clampedHi = hi;
+                        if (!noClip)
                         {
-                            clampedLo = Mathf.Clamp(offset, -wallRight[i], wallLeft[i]);
-                            clampedHi = clampedLo;
+                            clampedLo = Mathf.Max(lo, -wallRight[i]);
+                            clampedHi = Mathf.Min(hi, wallLeft[i]);
+                            if (clampedHi < clampedLo)
+                            {
+                                clampedLo = Mathf.Clamp(offset, -wallRight[i], wallLeft[i]);
+                                clampedHi = clampedLo;
+                            }
                         }
 
                         clipped |= clampedLo > lo + 0.01f || clampedHi < hi - 0.01f;
@@ -454,6 +476,37 @@ namespace MedalloCity.Map
                 Debug.Log("MapLoader: sección dibujada en " + streetsDrawn + " calles; " + clippedPieces +
                           " piezas se recortaron o estiraron contra paredes de edificios.");
             }
+        }
+
+        // Para cada punto, la mayor distancia a una pared dentro de la ventana (span puntos a cada lado), ignorando los puntos
+        // donde no hay pared a la vista (distancia = reach). Si en la ventana no hay ninguna pared, devuelve reach.
+        private static float[] FarthestWallInWindow(float[] wall, float reach, int span)
+        {
+            var result = new float[wall.Length];
+            for (int i = 0; i < wall.Length; i++)
+            {
+                float farthest = reach;
+                bool found = false;
+                int from = Mathf.Max(0, i - span);
+                int to = Mathf.Min(wall.Length - 1, i + span);
+                for (int j = from; j <= to; j++)
+                {
+                    if (wall[j] >= reach - 0.01f)
+                    {
+                        continue;
+                    }
+
+                    if (!found || wall[j] > farthest)
+                    {
+                        farthest = wall[j];
+                        found = true;
+                    }
+                }
+
+                result[i] = farthest;
+            }
+
+            return result;
         }
 
         private static float PieceTopHeight(string pieceType)
