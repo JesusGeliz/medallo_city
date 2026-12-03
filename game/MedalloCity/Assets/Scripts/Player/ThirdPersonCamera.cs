@@ -12,12 +12,16 @@ namespace MedalloCity.Player
     /// Hombro: la cámara está un poco hacia la derecha del personaje (como en GTA), así que el personaje queda a la
     /// izquierda del centro y se ve hacia dónde va. Si una pared queda a ese lado, el hombro se cierra solo.
     ///
+    /// Correr: la cámara se aleja (como en GTA) hasta que el borde de abajo queda casi en los pies; al soltar el control se
+    /// queda así y, al caminar, se va acercando poco a poco al encuadre normal.
+    ///
     /// Giro: mouse (con el cursor capturado), flechas del teclado o palanca derecha del control. Al mirar hacia arriba la
     /// cámara baja girando alrededor del personaje (él sigue en pantalla, como en GTA) y luego solo se inclina, hasta casi
     /// el cielo; hacia abajo se puede mirar casi recto.
     ///
-    /// Se acomoda sola: mientras el personaje camina o corre hacia adelante y no se está girando la cámara a mano, se pone
-    /// detrás de él y vuelve a una inclinación normal. Parado no se mueve. Al correr se abre un poco el campo de visión.
+    /// Se acomoda sola: mientras el personaje camina o corre hacia adelante (hasta 60 grados a cada lado) y no se está girando
+    /// la cámara a mano, se pone detrás de él y vuelve a una inclinación normal. Si camina de lado o hacia la cámara, la
+    /// cámara no lo persigue: lo ve de perfil o de frente. Parado no se mueve. Al correr se abre un poco el campo de visión.
     ///
     /// Espacios cerrados: si una pared o un techo queda entre el personaje y la cámara, la cámara primero SUBE (mira al
     /// personaje desde arriba, como en los interiores de GTA) y, si aun así no cabe, se acerca. Se acerca de golpe (para no
@@ -54,6 +58,21 @@ namespace MedalloCity.Player
         private const float FarFocusHeightMeters = 0.95f;
         private const float FarShoulderMeters = 0.45f;
 
+        // Al CORRER la cámara se aleja (como en GTA) hasta que el borde de abajo de la pantalla queda casi en los pies. Al
+        // soltar el control se queda así (borde en los talones) y, mientras el personaje camina, se va acercando poco a poco
+        // al encuadre normal de arriba. Con el campo de visión más abierto al correr, el borde queda casi en los pies.
+        private const float RunDistanceMeters = 1.8f;
+        private const float RunFocusHeightMeters = 1.15f;
+
+        // Velocidades horizontales (m/s): desde RunSpeedThreshold se considera que corre; por debajo de WalkSpeedThreshold
+        // está parado (la cámara se queda como está); en medio camina (la cámara se acerca).
+        private const float RunSpeedThreshold = 4f;
+        private const float WalkSpeedThreshold = 0.5f;
+
+        // Qué tan rápido se aleja al correr (1.2 = ~0,8 s) y qué tan lento se acerca al caminar (0.25 = ~4 s).
+        private const float RunZoomOutPerSecond = 1.2f;
+        private const float WalkZoomInPerSecond = 0.25f;
+
         // Inclinación normal (grados hacia abajo) a la que vuelve la cámara al caminar.
         private const float NormalPitchDegrees = 2f;
 
@@ -62,7 +81,7 @@ namespace MedalloCity.Player
         private const float LookUpOrbitLimit = 60f;
 
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m (3 dic, e)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m, al correr 1.8 m / foco 1.15 m (3 dic, f)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
@@ -120,6 +139,9 @@ namespace MedalloCity.Player
         private float currentShoulder;
         private float squeezeLift;
 
+        // 0 = encuadre normal (cerca); 1 = encuadre de correr (más lejos).
+        private float runBlend;
+
         private bool hasLastPosition;
         private Vector3 lastPosition;
         private float smoothedSpeed;
@@ -160,6 +182,7 @@ namespace MedalloCity.Player
             isFar = startOnFarCamera;
             farBlend = isFar ? 1f : 0f;
             squeezeLift = 0f;
+            runBlend = 0f;
             hasPose = false;
             hasLastPosition = false;
             SetCursorCaptured(true);
@@ -237,6 +260,16 @@ namespace MedalloCity.Player
             float speed = velocity.magnitude;
             smoothedSpeed = Mathf.Lerp(smoothedSpeed, speed, 1f - Mathf.Exp(-8f * dt));
 
+            // Correr aleja la cámara; parado la deja como está; caminar la va acercando poco a poco.
+            if (smoothedSpeed >= RunSpeedThreshold)
+            {
+                runBlend = Mathf.MoveTowards(runBlend, 1f, RunZoomOutPerSecond * dt);
+            }
+            else if (smoothedSpeed >= WalkSpeedThreshold)
+            {
+                runBlend = Mathf.MoveTowards(runBlend, 0f, WalkZoomInPerSecond * dt);
+            }
+
             // La cámara se acomoda sola detrás del personaje mientras este se mueve y no se está girando a mano.
             if (autoRecenter && timeSinceLook >= recenterDelay && speed > recenterMinSpeed)
             {
@@ -257,8 +290,11 @@ namespace MedalloCity.Player
             // Cámara cerca <-> lejos, con transición suave.
             farBlend = Mathf.MoveTowards(farBlend, isFar ? 1f : 0f, switchSpeed * dt);
             float blend = Mathf.SmoothStep(0f, 1f, farBlend);
-            float desiredDistance = Mathf.Lerp(CloseDistanceMeters, FarDistanceMeters, blend);
-            float focusHeight = Mathf.Lerp(CloseFocusHeightMeters, FarFocusHeightMeters, blend);
+            float runSmooth = Mathf.SmoothStep(0f, 1f, runBlend);
+            float normalDistance = Mathf.Lerp(CloseDistanceMeters, RunDistanceMeters, runSmooth);
+            float normalFocusHeight = Mathf.Lerp(CloseFocusHeightMeters, RunFocusHeightMeters, runSmooth);
+            float desiredDistance = Mathf.Lerp(normalDistance, FarDistanceMeters, blend);
+            float focusHeight = Mathf.Lerp(normalFocusHeight, FarFocusHeightMeters, blend);
             float desiredShoulder = Mathf.Lerp(CloseShoulderMeters, FarShoulderMeters, blend);
 
             // Foco sobre el personaje, pegado a él (sin retraso en la altura: si la cámara se queda atrás al saltar,
