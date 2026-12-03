@@ -33,13 +33,13 @@
     {
       "nombre": "Carrera 49 (peatonal, al lado del Coltejer)",
       "osm_way_ids": [31961478],
-      "ancho_en_mapa_m": 8.0,
+      "ancho_en_mapa_m": 10.0,
       "piezas": [
-        {"tipo": "piso_peatonal", "ancho_m": 8.0, "nota": "de la pared del Coltejer a los locales del frente"}
+        {"tipo": "piso_peatonal", "ancho_m": 10.0, "nota": "de la pared del Coltejer a los locales del frente"}
       ],
-      "ancho_total_m": 8.0,
-      "contraste": "NO CUADRA: los contornos de edificios de OpenStreetMap dan 10,6 a 13,2 m de fachada a fachada (5 puntos), frente a 8 m a ojo. Puede ser un error de uno de los dos; el Coltejer tiene columnas y retrocesos en la base.",
-      "pendiente": "Medir el ancho real con la regla de Google Maps en vista satelital (a un zoom normal) y decidir cual valor queda."
+      "ancho_total_m": 10.0,
+      "contraste": "NO CUADRA: a ojo Jesus calculo 8 m; los contornos de edificios de OpenStreetMap dan 10,6 a 13,2 m de fachada a fachada (5 puntos, promedio 12 m). Jesus decidio (2026-12-03) dejar un valor entre los dos: 10 m. El Coltejer tiene columnas y retrocesos en la base, que pueden explicar parte de la diferencia.",
+      "pendiente": "Medir el ancho real con la regla de Google Maps en vista satelital (a un zoom normal) y dejar ese valor."
     },
     {
       "nombre": "Carrera 47 (lado opuesto de la manzana)",
