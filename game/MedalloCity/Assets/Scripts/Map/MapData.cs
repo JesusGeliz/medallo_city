@@ -50,6 +50,10 @@ namespace MedalloCity.Map
         // Si es mayor que 0, el piso peatonal de la sección se extiende hasta tocar la pared de los edificios de cada lado,
         // siempre que la pared quede a menos de estos metros de su borde.
         public float perfil_extension_fachada;
+
+        // Si es true, las piezas conservan su ancho aunque un edificio sobresalga: no se recortan contra las paredes
+        // (solo se estiran hacia afuera para rellenar los huecos hasta la pared).
+        public bool perfil_sin_recorte;
     }
 
     [Serializable]
