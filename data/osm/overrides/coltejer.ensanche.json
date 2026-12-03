@@ -1,0 +1,18 @@
+{
+  "zona": "coltejer",
+  "que_es": "Ensanches a mano: un edificio que en los datos sale mas angosto que en la vida real se estira, y todo lo que queda a su derecha se corre lo mismo. Lo aplica tools/osm-pipeline/ensanchar_mapa.py despues de transform_osm.py y merge_catastro.py.",
+  "ensanches": [
+    {
+      "nombre": "Coltejer: sumar el ancho del pasaje (17 pasos del personaje)",
+      "via_de_referencia_osm_id": 34940939,
+      "hacia": "contra_el_sentido_de_la_via",
+      "edificio_de_referencia_id": 31973359,
+      "edificios_a_estirar_ids": [31973359, 14666910],
+      "corte_desde_borde_m": 8.0,
+      "ancho_m": 13.2,
+      "como_se_calculo": "Jesus conto en Unity (2026-12-03) 17 pasos del personaje a lo ancho del pasaje entre el Coltejer y el edificio vecino, y 47 pasos a lo ancho del Coltejer. En los datos el Coltejer mide unos 36,5 m a lo largo de la calle 52 y el pasaje 13,1 a 13,9 m: 36,5 / 47 = 0,78 m por paso, y 17 pasos = 13,2 m. El ancho es esa medida en metros de Unity, no metros de la vida real.",
+      "nota": "Jesus pidio (2026-12-03): sumar al ancho del Coltejer lo que mide el pasaje, porque en la vida real la base del edificio es mas ancha, y correr hacia la derecha el pasaje, las cuadras y las casas, sin tocar las calles que ya se corrigieron. El corte atraviesa el Coltejer a 8 m de su borde derecho (entre sus vertices de la izquierda y los de la derecha). Se estiran los dos contornos del Coltejer (el de OpenStreetMap, 31973359, y el del catastro, 14666910): la huella entera se alarga, torre incluida, porque los datos no separan la base de la torre.",
+      "pendiente": "Falta ubicar edificio por edificio las casas que faltan entre el vecino gris y la carrera 47, y separar la base de la torre del Coltejer."
+    }
+  ]
+}
