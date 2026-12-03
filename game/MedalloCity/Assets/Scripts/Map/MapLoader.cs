@@ -135,9 +135,16 @@ namespace MedalloCity.Map
                     continue;
                 }
 
-                bool walkway = street.tipo == "footway" || street.tipo == "pedestrian" ||
-                               street.tipo == "steps" || street.tipo == "cycleway" || street.tipo == "path";
-                if (walkway)
+                // Una calle con sección puede tener la calzada corrida respecto al eje de OpenStreetMap: se dibuja como
+                // una losa plana (sin paredes) con ese corrimiento.
+                if (HasProfile(street) && ProfileHasCalzada(street) && !IsWalkwayType(street.tipo))
+                {
+                    MapGeometry.AddSlab(roadVertices, roadTriangles, street.puntos,
+                        ProfileDirection(street) * street.perfil_desplazamiento, street.ancho, RoadHeight, RoadHeight);
+                    continue;
+                }
+
+                if (IsWalkwayType(street.tipo))
                 {
                     MapGeometry.AddRibbon(walkVertices, walkTriangles, street.puntos, street.ancho, WalkwayHeight);
                 }
@@ -149,6 +156,18 @@ namespace MedalloCity.Map
 
             CreateFlatObject(parent, "Calles", roadVertices, roadTriangles, new Color(0.20f, 0.20f, 0.22f));
             CreateFlatObject(parent, "Peatonal", walkVertices, walkTriangles, new Color(0.66f, 0.64f, 0.60f));
+        }
+
+        private static bool IsWalkwayType(string streetType)
+        {
+            return streetType == "footway" || streetType == "pedestrian" ||
+                   streetType == "steps" || streetType == "cycleway" || streetType == "path";
+        }
+
+        // +1 si la primera pieza está a la derecha del sentido de los puntos (las demás quedan hacia la izquierda), -1 si no.
+        private static float ProfileDirection(MapStreet street)
+        {
+            return street.perfil_lado_inicio == "derecha" ? 1f : -1f;
         }
 
         private static bool HasProfile(MapStreet street)
@@ -204,7 +223,7 @@ namespace MedalloCity.Map
 
                 // Las piezas tempranas quedan a la derecha del eje si la primera pieza está a la derecha, y a la
                 // izquierda si no. En el eje, positivo = izquierda del sentido de los puntos.
-                float direction = street.perfil_lado_inicio == "derecha" ? 1f : -1f;
+                float direction = ProfileDirection(street);
 
                 for (int i = 0; i < street.perfil.Length; i++)
                 {
@@ -223,7 +242,7 @@ namespace MedalloCity.Map
                     float top = PieceTopHeight(piece.tipo);
                     float bottom = top > PlazaTopHeight ? 0f : top;
                     MapGeometry.AddSlab(vertices[piece.tipo], triangles[piece.tipo], street.puntos,
-                        (centers[i] - reference) * direction, piece.ancho, top, bottom);
+                        (centers[i] - reference + street.perfil_desplazamiento) * direction, piece.ancho, top, bottom);
                 }
             }
 

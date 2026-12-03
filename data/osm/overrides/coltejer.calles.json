@@ -15,6 +15,7 @@
       "osm_way_ids": [34940939],
       "ancho_en_mapa_m": 8.0,
       "lado_inicio": "derecha",
+      "desplazamiento_m": 3.1,
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a la pared del Coltejer"},
         {"tipo": "zona_bancas_puestos", "ancho_m": 9.0, "nota": "bancas, palmeras, puestos de venta; Jesus comparo Unity con la foto (2026-12-03) y la ve como tres veces la de caminar"},
@@ -29,8 +30,8 @@
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a los locales"}
       ],
       "ancho_total_m": 40.28,
-      "contraste": "Medidas a ojo de Jesus comparando Unity con la foto de Street View (2026-12-03). Version anterior: 24,64 m en total, con zona de bancas de 4 m. ALERTA: segun el catastro, la pared del Coltejer queda a unos 15 m del eje de la calle y con estas piezas la pared queda a 18,24 m del centro de la calzada (3+9+2+0,24+4): la acera se mete unos 3 m dentro del edificio. Contornos de OpenStreetMap del otro lado: 19,4 a 21,9 m de fachada a fachada, en solo 2 puntos.",
-      "pendiente": "Resolver el choque de 3 m con la pared del Coltejer (opciones: mover la calzada hacia el lado opuesto respecto al eje de OpenStreetMap, o achicar piezas). Ademas, la ciclovia 'Ciclorruta La Playa' de OpenStreetMap sigue como linea aparte: revisar si se duplica con la ciclovia de la seccion."
+      "contraste": "Medidas a ojo de Jesus comparando Unity con la foto de Street View (2026-12-03). Version anterior: 24,64 m en total, con zona de bancas de 4 m. Con las medidas nuevas, la pared del Coltejer quedaba a 18,24 m del centro de la calzada, pero segun el catastro esa pared esta a 15,0-15,2 m del eje de OpenStreetMap (7 puntos entre x=-24 y x=2): la acera se metia unos 3 m en el edificio (Jesus lo vio en Unity). Por eso 'desplazamiento_m' = 3,1: toda la seccion, calzada incluida, se corre 3,1 m hacia el lado de la ciclovia y la acera del Coltejer queda a 15,14 m del eje, pegada a la pared. Del lado de los locales no hay edificios del catastro a menos de 38 m, asi que ahi no hay con que comparar; en el tramo mas al oeste de la via (x de -41 a -54) hay edificios a unos 10 m de cada lado del eje, donde esta seccion de 40 m no cabe.",
+      "pendiente": "La correccion se aplica a toda la via de OpenStreetMap (unos 270 m dentro de la zona), pero solo se midio frente al Coltejer: al oeste, donde la calle se angosta, la seccion se mete dentro de edificios. Habria que partir la via en tramos. Tampoco esta confirmado que el desplazamiento de 3,1 m sea real y no una suma de medidas a ojo que quedaron cortas o largas. Ademas, la ciclovia 'Ciclorruta La Playa' de OpenStreetMap sigue como linea aparte: revisar si se duplica con la ciclovia de la seccion."
     },
     {
       "nombre": "Carrera 49 (peatonal, al lado del Coltejer)",

@@ -23,6 +23,8 @@ que se han revisado a ojo en el terreno estan en data/osm/overrides/<zona>.calle
 quedan con "ancho_origen": "verificado_a_ojo" (sigue siendo una medida aproximada, no una medida con regla).
 Si la correccion trae "piezas" (acera, bordillo, plantas, calzada...), la calle sale con "perfil" (lista de
 {tipo, ancho}, desde el lado de la manzana) y "perfil_lado_inicio" ("derecha" o "izquierda"): Unity dibuja las piezas.
+Si trae "desplazamiento_m", la calle sale con "perfil_desplazamiento": metros que se corre toda la seccion (calzada
+incluida) respecto al eje de OpenStreetMap, hacia el lado de la ultima pieza (lejos de la primera).
 
 Uso (desde la raiz del repositorio):
     python tools/osm-pipeline/transform_osm.py
@@ -300,6 +302,7 @@ def main():
                 if profile:
                     street["perfil"] = profile
                     street["perfil_lado_inicio"] = override.get("lado_inicio", "izquierda")
+                    street["perfil_desplazamiento"] = float(override.get("desplazamiento_m", 0.0))
                 streets.append(street)
         elif "railway" in tags:
             if tags["railway"] not in ("tram", "light_rail", "rail") or not geometry:

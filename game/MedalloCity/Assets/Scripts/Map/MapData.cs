@@ -43,6 +43,9 @@ namespace MedalloCity.Map
 
         // De qué lado de la vía (mirando en el sentido de "puntos") queda la primera pieza: "derecha" o "izquierda".
         public string perfil_lado_inicio;
+
+        // Metros que se corre toda la sección (calzada incluida) respecto al eje de la vía, hacia el lado de la última pieza.
+        public float perfil_desplazamiento;
     }
 
     [Serializable]
