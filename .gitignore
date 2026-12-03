@@ -44,3 +44,6 @@ data/osm/processed/
 
 # --- Catastro de Medellin: licencia de la capa SIN verificar, no subir todavia ---
 data/catastro/
+# El mapa mezclado con el catastro (lo hace merge_catastro.py) contiene esos datos: tampoco se sube.
+game/MedalloCity/Assets/Map/*.catastro.map.json
+game/MedalloCity/Assets/Map/*.catastro.map.json.meta
