@@ -83,6 +83,22 @@ Colores de los edificios: naranja = altura conocida, azul = altura sacada de dat
 
 Estado: el código compila y corre en Unity 6.3 (confirmado al abrir el mapa en Play), pero solo se ha revisado a simple vista; falta compararlo con la ciudad real.
 
+## Paso 4 (opcional): ensanchar un edificio (`ensanchar_mapa.py`)
+
+Corre siempre al final, después de los pasos 2 y 2b:
+
+```
+python tools/osm-pipeline/transform_osm.py
+python tools/osm-pipeline/merge_catastro.py
+python tools/osm-pipeline/ensanchar_mapa.py
+```
+
+Lee `data/osm/overrides/coltejer.ensanche.json` y lo aplica a `coltejer.map.json` y a `coltejer.catastro.map.json`. Sirve cuando un edificio sale más angosto en los datos que en la vida real: se traza una línea de corte que atraviesa el edificio (perpendicular a una calle de referencia) y todo lo que queda a su derecha se corre esos metros. Los edificios de la lista se estiran; los demás edificios y parques se corren enteros; las calles y el tranvía se corren punto por punto, así que una calle que cruza el corte se alarga sin cambiar su sección. Lo que queda a la izquierda no se toca.
+
+Primer ensanche (Coltejer): 13,2 m, que es el ancho del pasaje junto al edificio (17 pasos del personaje en Unity; el Coltejer mide 47 pasos, unos 36,5 m en los datos, o sea 0,78 m por paso). Los dos contornos del Coltejer (OpenStreetMap y catastro) se estiran completos, torre incluida, porque los datos no separan la base de la torre.
+
+El corrimiento se hace una sola vez: el mapa queda con la marca `ensanche_aplicado` y el script salta los mapas ya marcados. `merge_catastro.py` se niega a leer un mapa marcado; para rehacer, corre otra vez `transform_osm.py` y los pasos siguientes.
+
 ## Licencia de los datos
 
 Datos © colaboradores de OpenStreetMap, bajo la ODbL. Ver `ATTRIBUTION.md`.
