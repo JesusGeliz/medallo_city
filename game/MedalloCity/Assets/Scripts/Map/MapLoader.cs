@@ -567,6 +567,15 @@ namespace MedalloCity.Map
             int skipped = 0;
             foreach (MapBuilding building in map.edificios)
             {
+                // Los edificios con frente detallado (Coltejer) se dibujan aparte; si sus datos no sirven, caen a la caja.
+                if (building.frente != null && building.frente.columnas > 0 &&
+                    MapFacadeBuilder.Build(root.transform,
+                        (string.IsNullOrEmpty(building.nombre) ? building.tipo : building.nombre) + " [" + building.id + ", " +
+                        building.altura_origen + "]", building))
+                {
+                    continue;
+                }
+
                 Mesh mesh = MapGeometry.BuildBuildingMesh(building.anillo, building.altura);
                 if (mesh == null)
                 {
