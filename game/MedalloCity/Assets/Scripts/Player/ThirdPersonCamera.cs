@@ -41,11 +41,11 @@ namespace MedalloCity.Player
 
         [Header("Cámara cerca (la normal)")]
         [Tooltip("Distancia detrás del foco, en metros.")]
-        [SerializeField, Min(0.5f)] private float closeDistanceMeters = 1.4f;
+        [SerializeField, Min(0.5f)] private float closeDistanceMeters = 1.25f;
         [Tooltip("Altura sobre los PIES del personaje a la que apunta el centro de la pantalla, en metros. Más bajo = se ve más calle debajo de los pies; más alto = se ve más cielo.")]
-        [SerializeField, Min(0f)] private float closeFocusHeightMeters = 1.65f;
+        [SerializeField, Min(0f)] private float closeFocusHeightMeters = 1.5f;
         [Tooltip("Cuántos metros se corre la cámara hacia la derecha del personaje (el personaje queda un poco a la izquierda y el centro de la pantalla queda libre para el punto de mira al apuntar). 0 = centrado.")]
-        [SerializeField, Range(-1.5f, 1.5f)] private float closeShoulderMeters = 0.37f;
+        [SerializeField, Range(-1.5f, 1.5f)] private float closeShoulderMeters = 0.4f;
 
         [Header("Cámara lejos")]
         [SerializeField, Min(0.5f)] private float farDistanceMeters = 3.8f;
