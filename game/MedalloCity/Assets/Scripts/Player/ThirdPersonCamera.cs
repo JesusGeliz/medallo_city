@@ -39,18 +39,30 @@ namespace MedalloCity.Player
         [Header("Objetivo")]
         [SerializeField] private Transform target;
 
-        [Header("Cámara cerca (la normal)")]
-        [Tooltip("Distancia detrás del foco, en metros.")]
-        [SerializeField, Min(0.5f)] private float closeDistanceMeters = 1.25f;
-        [Tooltip("Altura sobre los PIES del personaje a la que apunta el centro de la pantalla, en metros. Más bajo = se ve más calle debajo de los pies; más alto = se ve más cielo.")]
-        [SerializeField, Min(0f)] private float closeFocusHeightMeters = 1.5f;
-        [Tooltip("Cuántos metros se corre la cámara hacia la derecha del personaje (el personaje queda un poco a la izquierda y el centro de la pantalla queda libre para el punto de mira al apuntar). 0 = centrado.")]
-        [SerializeField, Range(-1.5f, 1.5f)] private float closeShoulderMeters = 0.4f;
+        // ENCUADRE. Está en el código a propósito (no en el Inspector): un valor guardado en la escena pisaría el de aquí
+        // y la cámara se vería igual aunque se actualice el script. Para cambiarlo, se cambia aquí.
+        //
+        // Cámara cerca (la normal): distancia detrás del foco; altura del foco (centro de la pantalla) sobre los PIES del
+        // personaje; y cuántos metros se corre la cámara a la derecha (el personaje queda un poco a la izquierda y el centro
+        // de la pantalla queda libre para el punto de mira al apuntar).
+        private const float CloseDistanceMeters = 1.25f;
+        private const float CloseFocusHeightMeters = 1.5f;
+        private const float CloseShoulderMeters = 0.4f;
 
-        [Header("Cámara lejos")]
-        [SerializeField, Min(0.5f)] private float farDistanceMeters = 3.8f;
-        [SerializeField, Min(0f)] private float farFocusHeightMeters = 0.95f;
-        [SerializeField, Range(-1.5f, 1.5f)] private float farShoulderMeters = 0.45f;
+        // Cámara lejos: de cuerpo entero, con un poco de calle bajo los pies.
+        private const float FarDistanceMeters = 3.8f;
+        private const float FarFocusHeightMeters = 0.95f;
+        private const float FarShoulderMeters = 0.45f;
+
+        // Inclinación normal (grados hacia abajo) a la que vuelve la cámara al caminar.
+        private const float NormalPitchDegrees = 2f;
+
+        // Al mirar hacia arriba la cámara baja orbitando alrededor del personaje (así él sigue en pantalla, como en GTA),
+        // hasta estos grados bajo la horizontal y sin meterse al piso. Más allá solo se inclina.
+        private const float LookUpOrbitLimit = 60f;
+
+        // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
+        private const string FramingVersion = "GTA V cerca 1.25 m / foco 1.5 m / hombro 0.4 m (3 dic, c)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
@@ -65,8 +77,6 @@ namespace MedalloCity.Player
         [SerializeField, Range(0f, 89f)] private float maxLookUp = 85f;
         [Tooltip("Hasta cuántos grados se puede mirar hacia abajo (90 = recto al piso).")]
         [SerializeField, Range(0f, 89f)] private float maxLookDownDegrees = 80f;
-        [Tooltip("Al mirar hacia arriba la cámara baja orbitando alrededor del personaje (así él sigue en pantalla, como en GTA), hasta estos grados bajo la horizontal, y sin meterse al piso. Más allá solo se inclina.")]
-        [SerializeField, Range(0f, 89f)] private float lookUpOrbitLimit = 60f;
 
         [Header("Se acomoda sola")]
         [SerializeField] private bool autoRecenter = true;
@@ -78,8 +88,6 @@ namespace MedalloCity.Player
         [SerializeField, Min(0f)] private float recenterSpeed = 1f;
         [Tooltip("Solo se acomoda si el personaje va más o menos hacia adelante de la cámara (hasta estos grados de diferencia). Si va de lado o hacia atrás, la cámara no lo persigue.")]
         [SerializeField, Range(10f, 120f)] private float recenterMaxAngle = 60f;
-        [Tooltip("Inclinación normal (grados hacia abajo) a la que vuelve al caminar. Más grados = se ve más calle delante del personaje.")]
-        [SerializeField, Range(-20f, 45f)] private float normalPitchDegrees = 2f;
         [SerializeField, Min(0f)] private float pitchRecenterSpeed = 0.9f;
 
         [Header("Correr")]
@@ -147,6 +155,7 @@ namespace MedalloCity.Player
         private void OnEnable()
         {
             targetController = target != null ? target.GetComponent<CharacterController>() : null;
+            Debug.Log("[ThirdPersonCamera] encuadre: " + FramingVersion);
             yaw = transform.eulerAngles.y;
             isFar = startOnFarCamera;
             farBlend = isFar ? 1f : 0f;
@@ -241,16 +250,16 @@ namespace MedalloCity.Player
                     float speedFactor = Mathf.InverseLerp(recenterMinSpeed, 6f, smoothedSpeed);
                     float weight = 1f - absDifference / recenterMaxAngle;
                     yaw += difference * (1f - Mathf.Exp(-recenterSpeed * speedFactor * weight * dt));
-                    pitch = Mathf.Lerp(pitch, normalPitchDegrees, 1f - Mathf.Exp(-pitchRecenterSpeed * speedFactor * dt));
+                    pitch = Mathf.Lerp(pitch, NormalPitchDegrees, 1f - Mathf.Exp(-pitchRecenterSpeed * speedFactor * dt));
                 }
             }
 
             // Cámara cerca <-> lejos, con transición suave.
             farBlend = Mathf.MoveTowards(farBlend, isFar ? 1f : 0f, switchSpeed * dt);
             float blend = Mathf.SmoothStep(0f, 1f, farBlend);
-            float desiredDistance = Mathf.Lerp(closeDistanceMeters, farDistanceMeters, blend);
-            float focusHeight = Mathf.Lerp(closeFocusHeightMeters, farFocusHeightMeters, blend);
-            float desiredShoulder = Mathf.Lerp(closeShoulderMeters, farShoulderMeters, blend);
+            float desiredDistance = Mathf.Lerp(CloseDistanceMeters, FarDistanceMeters, blend);
+            float focusHeight = Mathf.Lerp(CloseFocusHeightMeters, FarFocusHeightMeters, blend);
+            float desiredShoulder = Mathf.Lerp(CloseShoulderMeters, FarShoulderMeters, blend);
 
             // Foco sobre el personaje, pegado a él (sin retraso en la altura: si la cámara se queda atrás al saltar,
             // el salto se ve exagerado en la pantalla).
@@ -261,7 +270,7 @@ namespace MedalloCity.Player
             // Cuánto puede bajar la cámara orbitando al mirar hacia arriba sin meterse al piso (más con la cámara cerca,
             // que gira alrededor de la cabeza; casi nada con la lejana, que gira alrededor de la cintura).
             float groundRoom = Mathf.Clamp01((focusHeight - clearance - 0.05f) / desiredDistance);
-            float orbitBelow = Mathf.Min(lookUpOrbitLimit, Mathf.Asin(groundRoom) * Mathf.Rad2Deg);
+            float orbitBelow = Mathf.Min(LookUpOrbitLimit, Mathf.Asin(groundRoom) * Mathf.Rad2Deg);
 
             // Hombro: la cámara se corre hacia un lado del personaje. Si hay una pared de ese lado, se cierra el hombro.
             Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
