@@ -1,0 +1,21 @@
+{
+  "zona": "coltejer",
+  "que_es": "Detalle de edificios dibujados a mano. detallar_edificios.py marca en el mapa el frente de cada edificio de la lista y Unity (MapFacadeBuilder.cs) lo dibuja con curva en la base y columnas.",
+  "fuente": "Fotos de Street View (jul 2024 y ago 2025) y fotos del edificio que mando Jesus Geliz el 2026-12-03, y medidas a ojo en pasos del personaje de Unity (1 paso = 0,78 m, ver coltejer.ensanche.json). NO son planos del edificio.",
+  "edificios": [
+    {
+      "nombre": "Edificio Coltejer: frente (calle 52)",
+      "edificio_id": 31973359,
+      "via_de_referencia_osm_id": 34940939,
+      "retranqueo_m": 0.78,
+      "alto_curva_m": 7.0,
+      "alto_madera_m": 4.4,
+      "columnas": 38,
+      "columna_ancho_m": 0.7,
+      "columna_fondo_m": 0.6,
+      "nota": "Jesus (2026-12-03): el ancho del edificio que se midio (47 pasos) es el de la base; desde ese borde el frente se va metiendo en una curva suave hasta 1 paso (0,78 m) a 4 personajes de alto (unos 7 m) y de ahi sube derecho hasta la cima. El frente es la cara de las ventanas (calle 52); el costado, la de las placas blancas (carrera 49), queda para despues. Las columnas son las mismas de abajo hasta arriba: abajo se abren en diagonal como patas. Detras, en el primer piso, hay una franja de madera oscura (letrero de Bancolombia).",
+      "como_se_calculo": "alto_curva_m = 4 personajes x 1,75 m (supuesto: la altura del personaje no se midio). columnas: Jesus las cuenta entre 25 y 30 en el frente original de 36,4 m (separacion de unos 1,3 m); al ensancharse el Coltejer a 49,6 m se mantiene esa separacion: 38 columnas. columna_ancho_m y columna_fondo_m son estimaciones a ojo de las fotos. Colores (en MapFacadeBuilder.cs): concreto gris beige, vidrio azul oscuro, madera marron, costados blanco hueso.",
+      "pendiente": "Contar las columnas reales en Street View; el costado de la carrera 49 (placa blanca y cuna de concreto inclinada), el remate inclinado de la cima con las dos astas de bandera y la cerca de paneles de la calle."
+    }
+  ]
+}

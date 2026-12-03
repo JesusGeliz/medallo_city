@@ -56,6 +56,20 @@ namespace MedalloCity.Map
         public bool perfil_sin_recorte;
     }
 
+    // Detalle del frente de un edificio (hoy solo el Coltejer): lo escribe tools/osm-pipeline/detallar_edificios.py y lo dibuja
+    // MapFacadeBuilder. Los edificios sin detalle no traen este campo (queda nulo).
+    [Serializable]
+    public class MapFacade
+    {
+        public int indice_arista;      // cuál arista del anillo es el frente (de anillo[2*i] a anillo[2*(i+1)])
+        public float retranqueo_m;     // cuánto se mete el frente hacia adentro entre el piso y alto_curva_m
+        public float alto_curva_m;     // altura de esa curva
+        public float alto_madera_m;    // altura de la franja de madera oscura del primer piso
+        public int columnas;           // cantidad de columnas de concreto en el frente
+        public float columna_ancho_m;
+        public float columna_fondo_m;  // cuánto sobresalen las columnas del muro de vidrio
+    }
+
     [Serializable]
     public class MapBuilding
     {
@@ -65,6 +79,7 @@ namespace MedalloCity.Map
         public float altura;
         public string altura_origen; // "osm", "pisos", "catastro", "conocida" o "estimada" (esta última NO es un dato real)
         public float[] anillo;
+        public MapFacade frente;
     }
 
     [Serializable]
