@@ -6,6 +6,8 @@
     "ancho_en_mapa_m": "Ancho que dibuja el juego hoy: la calzada (los carriles) o, en una calle peatonal, todo el piso de fachada a fachada.",
     "piezas": "Seccion de la calle, de un lado a otro, empezando por el lado de la manzana del Coltejer. El juego dibuja cada pieza (menos la calzada, que es la cinta de la calle) como una losa con su altura; ver MapLoader.cs.",
     "ancho_total_m": "Fachada a fachada. transform_osm.py comprueba que sea igual a la suma de las piezas.",
+    "desplazamiento_m": "Metros que se corre toda la seccion (calzada incluida) respecto al eje de OpenStreetMap, hacia el lado de la ultima pieza. Sirve cuando el eje de OpenStreetMap no cae en el medio real de la calle.",
+    "extender_hasta_fachadas_m": "Las piezas de los extremos de la seccion (las que dan a los edificios) se estiran hasta tocar la pared si la pared queda a menos de estos metros. Unity corta ademas toda la seccion contra las paredes de los edificios, para que nada se meta dentro de una estructura.",
     "lado_inicio": "De que lado de la via (mirando en el sentido en que OpenStreetMap la dibuja) queda la primera pieza: 'derecha' o 'izquierda'. Solo importa si la seccion no es simetrica (calle 52: la acera del Coltejer queda a la derecha)."
   },
   "calles": [
@@ -16,6 +18,7 @@
       "ancho_en_mapa_m": 8.0,
       "lado_inicio": "derecha",
       "desplazamiento_m": 3.1,
+      "extender_hasta_fachadas_m": 4.0,
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "pegada a la pared del Coltejer"},
         {"tipo": "zona_bancas_puestos", "ancho_m": 9.0, "nota": "bancas, palmeras, puestos de venta; Jesus comparo Unity con la foto (2026-12-03) y la ve como tres veces la de caminar"},
@@ -37,6 +40,7 @@
       "nombre": "Carrera 49 (peatonal, al lado del Coltejer)",
       "osm_way_ids": [31961478],
       "ancho_en_mapa_m": 10.0,
+      "extender_hasta_fachadas_m": 4.0,
       "piezas": [
         {"tipo": "piso_peatonal", "ancho_m": 10.0, "nota": "de la pared del Coltejer a los locales del frente"}
       ],
@@ -49,6 +53,7 @@
       "osm_way_ids": [32491775],
       "ancho_en_mapa_m": 6.0,
       "sentido_unico": true,
+      "extender_hasta_fachadas_m": 3.0,
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0},
         {"tipo": "bordillo", "ancho_m": 0.12},
@@ -66,6 +71,7 @@
       "osm_way_ids": [579003111],
       "ancho_en_mapa_m": 6.0,
       "sentido_unico": true,
+      "extender_hasta_fachadas_m": 3.0,
       "piezas": [
         {"tipo": "acera_caminar", "ancho_m": 3.0, "nota": "sin bordillo: la acera queda un nivel mas arriba que la calle"},
         {"tipo": "calzada", "ancho_m": 6.0, "nota": "dos carriles, un solo sentido"},

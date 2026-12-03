@@ -25,6 +25,9 @@ Si la correccion trae "piezas" (acera, bordillo, plantas, calzada...), la calle 
 {tipo, ancho}, desde el lado de la manzana) y "perfil_lado_inicio" ("derecha" o "izquierda"): Unity dibuja las piezas.
 Si trae "desplazamiento_m", la calle sale con "perfil_desplazamiento": metros que se corre toda la seccion (calzada
 incluida) respecto al eje de OpenStreetMap, hacia el lado de la ultima pieza (lejos de la primera).
+Si trae "extender_hasta_fachadas_m", sale "perfil_extension_fachada": las piezas de los extremos de la seccion se estiran
+hasta tocar la pared de los edificios si la pared queda a menos de esos metros. Unity ademas corta toda la seccion
+contra las paredes (nada se mete dentro de un edificio) y quita las lineas de OpenStreetMap que caen dentro de la seccion.
 
 Uso (desde la raiz del repositorio):
     python tools/osm-pipeline/transform_osm.py
@@ -303,6 +306,7 @@ def main():
                     street["perfil"] = profile
                     street["perfil_lado_inicio"] = override.get("lado_inicio", "izquierda")
                     street["perfil_desplazamiento"] = float(override.get("desplazamiento_m", 0.0))
+                    street["perfil_extension_fachada"] = float(override.get("extender_hasta_fachadas_m", 0.0))
                 streets.append(street)
         elif "railway" in tags:
             if tags["railway"] not in ("tram", "light_rail", "rail") or not geometry:
