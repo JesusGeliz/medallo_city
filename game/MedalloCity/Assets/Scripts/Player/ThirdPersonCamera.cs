@@ -45,8 +45,8 @@ namespace MedalloCity.Player
         // Cámara cerca (la normal): distancia detrás del foco; altura del foco (centro de la pantalla) sobre los PIES del
         // personaje; y cuántos metros se corre la cámara a la derecha (el personaje queda un poco a la izquierda y el centro
         // de la pantalla queda libre para el punto de mira al apuntar).
-        private const float CloseDistanceMeters = 1.25f;
-        private const float CloseFocusHeightMeters = 1.4f;
+        private const float CloseDistanceMeters = 1.35f;
+        private const float CloseFocusHeightMeters = 1.3f;
         private const float CloseShoulderMeters = 0.4f;
 
         // Cámara lejos: de cuerpo entero, con un poco de calle bajo los pies.
@@ -62,7 +62,7 @@ namespace MedalloCity.Player
         private const float LookUpOrbitLimit = 60f;
 
         // Versión del encuadre; sale en la consola al darle Play para comprobar que Unity tiene el script nuevo.
-        private const string FramingVersion = "GTA V cerca 1.25 m / foco 1.4 m / hombro 0.4 m (3 dic, d)";
+        private const string FramingVersion = "GTA V cerca 1.35 m / foco 1.3 m / hombro 0.4 m (3 dic, e)";
 
         [Header("Cambio de cámara")]
         [Tooltip("Con cuál de las dos empieza el juego.")]
