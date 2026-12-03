@@ -99,6 +99,18 @@ Primer ensanche (Coltejer): 13,2 m, que es el ancho del pasaje junto al edificio
 
 El corrimiento se hace una sola vez: el mapa queda con la marca `ensanche_aplicado` y el script salta los mapas ya marcados. `merge_catastro.py` se niega a leer un mapa marcado; para rehacer, corre otra vez `transform_osm.py` y los pasos siguientes.
 
+## Paso 5 (opcional): detallar edificios (`detallar_edificios.py`)
+
+Corre al final de todo, después del paso 4:
+
+```
+python tools/osm-pipeline/detallar_edificios.py
+```
+
+Lee `data/osm/overrides/coltejer.edificios.json` y escribe un campo `frente` en los edificios de la lista (en `coltejer.map.json` y en `coltejer.catastro.map.json`): cuál arista del contorno es el frente (la que mira a la calle de referencia) y los datos del detalle. Unity (`MapFacadeBuilder.cs`) dibuja ese frente con una curva suave en la base (se mete 1 paso, 0,78 m, en los primeros 7 m de altura y de ahí sube derecho), un muro de vidrio azul oscuro, una franja de madera oscura en el primer piso y columnas de concreto que abajo se abren en diagonal. Los costados quedan lisos, de color blanco hueso, y el remate de la cima sigue plano. Se puede repetir sin problema.
+
+Primer edificio: el Coltejer (frente de la calle 52). Medidas a ojo, tomadas de fotos de Street View y de las que mandó Jesús; el alto de la curva supone un personaje de 1,75 m. Falta el costado de la carrera 49, el remate inclinado de la cima y la cerca de paneles de la calle.
+
 ## Licencia de los datos
 
 Datos © colaboradores de OpenStreetMap, bajo la ODbL. Ver `ATTRIBUTION.md`.
