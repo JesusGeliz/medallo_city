@@ -41,3 +41,6 @@ Saved/
 
 # --- Datos generados (se pueden regenerar con tools/osm-pipeline) ---
 data/osm/processed/
+
+# --- Catastro de Medellin: licencia de la capa SIN verificar, no subir todavia ---
+data/catastro/
